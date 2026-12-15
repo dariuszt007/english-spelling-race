@@ -50,7 +50,7 @@ bez paska przeglądarki.
 | `docs/assets/manifest.json` | Manifest aplikacji (nazwa Spelling Race, ikony). |
 | `docs/assets/icon-180.png` | Ikona na ekran główny iPhone (180×180). |
 | `docs/assets/icon-192.png`, `docs/assets/icon-512.png` | Ikony aplikacji (192×192, 512×512) i favicon. |
-| `docs/assets/firebaseConfig.js` | Konfiguracja trybu pracy strony (puste pola = tryb TEST, działa od razu bez kluczy). |
+| `docs/assets/firebaseConfig.js` | Klucze Firebase. Wersja na GitHub działa tylko w trybie FIREBASE (bez panelu TEST i kont testowych); puste pola = mały napis o braku kluczy na dole strony, po wklejeniu kluczy konta i zestawy zapisują się w Firebase. |
 
 Wszystkie ścieżki w `docs/` są względne, więc strona działa pod adresem
 `/english-spelling-race/` na GitHub Pages.
