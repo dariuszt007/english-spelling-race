@@ -1,56 +1,64 @@
 # English Spelling Race 🏁
 
-Gra pisowni angielskiej dla klasy: wyścig po 6-cyfrowym PIN-ie,
-nauka samodzielna, 15 gotowych zestawów (459 słówek EN + JP w hiraganie),
-czasy i formy zdania, pisanie ze słuchu i wyniki dla nauczyciela.
-Interfejs tylko 日本語 / English, z auto-wykrywaniem języka przeglądarki
-(inny język niż ja/en → 日本語).
+An English spelling game for the classroom: a race joined with a
+6-digit PIN, Study Alone, 15 ready-made sets (459 words, EN + JP in
+hiragana), tenses and sentence forms, listening dictation, and results
+for the teacher. The interface is 日本語 / English only, with automatic
+browser-language detection (any language other than ja/en → 日本語).
 
-**Link dla uczniów: https://dariuszt007.github.io/english-spelling-race/**
+**Link for students: https://dariuszt007.github.io/english-spelling-race/**
 
-## Jak wgrać na GitHub Pages (krok po kroku)
+## How to upload to GitHub Pages (step by step)
 
-1. Wejdź na https://github.com i kliknij **+** (prawy górny róg) →
+1. Go to https://github.com and click **+** (top right) →
    **New repository**.
-2. W polu **Repository name** wpisz dokładnie: `english-spelling-race`
-   Zaznacz **Public** i kliknij **Create repository**.
-   (Nie zaznaczaj „Add a README file” — README wgrywasz z paczki.)
-3. Na stronie nowego repozytorium kliknij **uploading an existing file**
-   (albo **Add file → Upload files**).
-4. Rozpakuj paczkę `english-spelling-race-github.zip` na komputerze
-   i przeciągnij do okna GitHuba **dwie rzeczy naraz**:
-   plik `README.md` oraz cały folder `docs/`
-   (w środku: `docs/index.html` i `docs/assets/` z manifestem i ikonami).
-   Poczekaj, aż pliki się wgrają, i kliknij **Commit changes**.
-5. Włącz stronę: w repozytorium kliknij **Settings → Pages**.
-   W sekcji **Build and deployment** ustaw:
+2. In the **Repository name** field type exactly: `english-spelling-race`
+   Select **Public** and click **Create repository**.
+   (Do not tick “Add a README file” — you upload the README from the package.)
+3. On the new repository page click **uploading an existing file**
+   (or **Add file → Upload files**).
+4. Unzip `english-spelling-race-github.zip` on your computer and drag
+   **two things at once** into the GitHub window:
+   the `README.md` file and the whole `docs/` folder
+   (inside: `docs/index.html` and `docs/assets/` with the manifest and icons).
+   Wait for the upload to finish, then click **Commit changes**.
+5. Enable the page: in the repository click **Settings → Pages**.
+   In the **Build and deployment** section set:
    - **Source:** Deploy from a branch
    - **Branch:** `main`
    - **Folder:** `/docs`
-   i kliknij **Save**.
-6. Poczekaj 1–2 minuty. Twój link to:
+   and click **Save**.
+6. Wait 1–2 minutes. Your link is:
    **https://dariuszt007.github.io/english-spelling-race/**
-   Otwórz go na iPhonie, żeby sprawdzić, czy strona działa.
+   Open it on an iPhone to check that the page works.
 
-## Jak wysłać link uczniom
+## How to send the link to students
 
-Wyślij uczniom link https://dariuszt007.github.io/english-spelling-race/
-(np. przez Classroom / kod QR z tego adresu). Uczeń klika
-**レースに参加 / Join Race** i wpisuje 6-cyfrowy PIN wyścigu oraz nickname.
-Na iPhonie: **Udostępnij → Dodaj do ekranu głównego** — pojawi się ikonka
-z nazwą **Spelling Race** i strona otworzy się jak aplikacja,
-bez paska przeglądarki.
+Send students the link https://dariuszt007.github.io/english-spelling-race/
+(e.g. via Classroom or a QR code of that address). A student clicks
+**レースに参加 / Join Race** and enters the 6-digit race PIN and a nickname,
+or **ひとりで学ぶ / Study Alone** and, without logging in and without a PIN,
+sees the list of public sets: the 15 ready-made sets
+(小学校 / 中学校 / 英検 / TOEFL) and teacher sets marked in the Teacher Panel
+as **Public / 公開 ON** (a new teacher set is private OFF by default).
+Public teacher sets are read from the Firestore `publicSets` collection —
+after connecting Firebase, upload the current `firestore.rules`
+(Firestore Database → Rules → Publish), otherwise students see only
+the 15 ready-made sets.
+On iPhone: **Share → Add to Home Screen** — an icon named
+**Spelling Race** appears and the page opens like an app,
+without the browser bar.
 
-## Co jest w paczce
+## What is in the package
 
-| Plik | Rola |
+| File | Role |
 |---|---|
-| `README.md` | Ta instrukcja (widoczna na stronie repozytorium). |
-| `docs/index.html` | Cała aplikacja — statyczna strona, bez serwera i bez budowania. |
-| `docs/assets/manifest.json` | Manifest aplikacji (nazwa Spelling Race, ikony). |
-| `docs/assets/icon-180.png` | Ikona na ekran główny iPhone (180×180). |
-| `docs/assets/icon-192.png`, `docs/assets/icon-512.png` | Ikony aplikacji (192×192, 512×512) i favicon. |
-| `docs/assets/firebaseConfig.js` | Klucze Firebase. Wersja na GitHub działa tylko w trybie FIREBASE (bez panelu TEST i kont testowych); puste pola = mały napis o braku kluczy na dole strony, po wklejeniu kluczy konta i zestawy zapisują się w Firebase. |
+| `README.md` | These instructions (visible on the repository page). |
+| `docs/index.html` | The whole app — a static page, no server, no build step. |
+| `docs/assets/manifest.json` | App manifest (name Spelling Race, icons). |
+| `docs/assets/icon-180.png` | iPhone home-screen icon (180×180). |
+| `docs/assets/icon-192.png`, `docs/assets/icon-512.png` | App icons (192×192, 512×512) and favicon. |
+| `docs/assets/firebaseConfig.js` | Firebase keys. The GitHub version runs in FIREBASE mode only (no TEST panel, no test accounts); empty fields = Firebase status and key instructions only in the Teacher Panel (no Firebase note on the home screen), and after pasting the keys accounts and sets are saved in Firebase. |
 
-Wszystkie ścieżki w `docs/` są względne, więc strona działa pod adresem
-`/english-spelling-race/` na GitHub Pages.
+All paths in `docs/` are relative, so the page works under
+`/english-spelling-race/` on GitHub Pages.
