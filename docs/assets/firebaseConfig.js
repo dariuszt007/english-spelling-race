@@ -4,10 +4,13 @@
 // Firebase Console → Project settings → General → Your apps → Web app
 // → SDK setup and configuration → firebaseConfig.
 //
-// Jak tylko wypełnisz pola poniżej, strona startuje jako wersja
-// produkcyjna na GitHub Pages: tylko tryb FIREBASE, bez przełącznika
-// TEST i bez kont testowych (test / 1234 nie zadziała).
-// Puste pola = tryb TEST do klikania (dane tylko w pamięci strony).
+// Wersja na GitHub Pages (folder docs/) jest ZAWSZE produkcyjna:
+// tylko tryb FIREBASE, bez przełącznika TEST i bez kont testowych
+// (test / 1234 nie zadziała) — także przy pustych polach poniżej.
+// Puste pola na GitHub = tylko mały napis na dole strony dla
+// nauczyciela; po wklejeniu kluczy konta i zestawy działają
+// w Firebase. Tryb TEST do klikania działa tylko w wersji lokalnej
+// / Dashboardzie przy pustych polach.
 //
 // W projekcie Firebase włącz tylko:
 //   1. Authentication (Email/Password + Anonymous),
