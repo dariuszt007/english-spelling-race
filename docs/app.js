@@ -1921,7 +1921,7 @@ function addXp(n){
 function renderHomeXp(){
   const total=xpTotal(), level=Math.floor(total/100)+1, inLevel=total%100;
   $("homeXp").innerHTML = total
-    ? '<div class="card" style="margin-top:16px"><div class="statline" style="margin:0">'+
+    ? '<div class="card xpcard"><div class="statline" style="margin:0">'+
       '<span class="chip">✨ XP: <b>'+total+'</b></span><span class="chip">🏅 Level: <b>'+level+"</b></span></div>"+
       '<div class="xpbar"><div style="width:'+inLevel+'%"></div></div>'+
       '<div class="hinttxt">To the next level you need '+(100-inLevel)+" XP.</div></div>"
