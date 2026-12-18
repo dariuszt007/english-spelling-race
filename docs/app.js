@@ -1087,6 +1087,267 @@ function sentenceSkipReason(w,selectedTenses,selectedForms){
   return "does not match the selected sentence form";
 }
 
+/* ---- Choice availability: check BEFORE choosing ----
+   Every option in the game settings (game type, sentence form,
+   tense, question count, set) is checked against the words of the
+   selected set(s). An option that cannot produce a question is
+   greyed out with a short reason and cannot be selected; a choice
+   that stops fitting after the set changes is deselected
+   automatically. The same helpers drive Quick Race, Race with PIN,
+   Study Alone, the teacher test and the set game panel, and the
+   question generator uses the same per-word eligibility, so an
+   impossible combination can never reach the preview or an empty
+   game. */
+function uiText(en,ja){return uiLang==="ja"?ja:en;}
+function emptyWordsReason(hasSet){
+  return hasSet
+    ? uiText("this set has no words","このセットには単語がありません")
+    : uiText("choose a set first","まずセットを選んでください");
+}
+function dedupeChoiceWords(words){
+  const seen=new Set(), out=[];
+  for(const w of words||[]){
+    if(!w||!w.en||!w.jp) continue;
+    const key=norm(w.jp)+"|"+norm(w.en);
+    if(seen.has(key)) continue;
+    seen.add(key); out.push(w);
+  }
+  return out;
+}
+function wordHasPicture(w){
+  return isImgUrl(w.image)||isImgUrl(w.img)
+    ||!!irasutoyaImageFor(w.en)||!!irasutoyaBackupFor(w.en);
+}
+function typeChoiceContext(words){
+  const list=dedupeChoiceWords(words);
+  return {words:list,
+    jpValues:new Set(list.map(w=>w.jp)),
+    enValues:new Set(list.map(w=>norm(w.en)))};
+}
+function typeWordEligible(w,type,ctx,tenses,forms){
+  if(!w||!w.en||!w.jp) return false;
+  const context=ctx||typeChoiceContext([w]);
+  switch(type){
+    case "typing_en":
+    case "dictation":
+      return true;
+    case "fill_letters":
+      return /[A-Za-z]/.test(w.en);
+    case "fill_sentence":
+      if((tenses&&tenses.length)||(forms&&forms.length))
+        return sentenceWordEligible(w,tenses,forms);
+      return !!sentenceDataForWord(w,"no_tense","no_form")
+        ||SPECIFIC_FORM_IDS.some(id=>
+          sentenceDataForWord(w,"no_tense",id));
+    case "choice_jp":
+      return context.jpValues.size-(context.jpValues.has(w.jp)?1:0)>=3;
+    case "choice_en":
+      return context.enValues.size
+        -(context.enValues.has(norm(w.en))?1:0)>=3;
+    case "true_false":
+      return context.jpValues.size>=2;
+    case "arrange_letters":
+      return new Set(String(w.en).toLowerCase()
+        .replace(/[^a-z]/g,"").split("")).size>=2;
+    case "matching":
+      return context.enValues.size>=2;
+    case "image_typing":
+      return wordHasPicture(w);
+    default:
+      return false;
+  }
+}
+function typeUnavailableReason(type,words){
+  if(!words.length) return "";
+  switch(type){
+    case "image_typing":
+      return uiText("no pictures in this set","画像がありません");
+    case "matching":
+      return uiText("needs at least 2 words","単語が2つ以上必要です");
+    case "choice_jp":
+    case "choice_en":
+      return uiText("needs at least 4 different words",
+        "違う単語が4つ以上必要です");
+    case "true_false":
+      return uiText("needs at least 2 different meanings",
+        "違う意味が2つ以上必要です");
+    case "arrange_letters":
+      return uiText("no word with 2+ different letters",
+        "違う文字が2つ以上ある単語がありません");
+    case "fill_sentence":
+      return uiText("no word fits a sentence — check the part of speech",
+        "文に合う単語がありません（品詞を確認）");
+    default:
+      return uiText("no word fits this game",
+        "このゲームに合う単語がありません");
+  }
+}
+function typeAvailability(words,hasSet){
+  const ctx=typeChoiceContext(words);
+  const out={};
+  for(const t of TYPES){
+    const count=ctx.words
+      .filter(w=>typeWordEligible(w,t.id,ctx)).length;
+    out[t.id]={ok:count>0,count,
+      reason:count>0?"":(!ctx.words.length
+        ? emptyWordsReason(hasSet)
+        : typeUnavailableReason(t.id,ctx.words))};
+  }
+  return out;
+}
+function formUnavailableReason(formId,words){
+  const poses=new Set(words.map(w=>
+    cleanPos(w.pos||detectPos(w.jp,w.en))));
+  if(VERB_ONLY_FORM_PROMPTS[formId])
+    return poses.has("verb")
+      ? uiText("no verb fits this form","この形に合う動詞がありません")
+      : uiText("no verbs in this set","動詞がありません");
+  if(formId==="i_am")
+    return uiText("no adjectives in this set","形容詞がありません");
+  if(formId==="like"||formId==="dont_like"||formId==="question")
+    return (poses.has("verb")||poses.has("noun"))
+      ? uiText("no word fits this form","この形に合う単語がありません")
+      : uiText("no verbs or nouns in this set","動詞も名詞もありません");
+  return uiText("no word fits a sentence form",
+    "文の形に合う単語がありません");
+}
+function formAvailability(words,hasSet){
+  const list=dedupeChoiceWords(words);
+  const out={};
+  for(const form of SENTENCE_FORMS){
+    if(form.id==="statement") continue;
+    const count=form.id==="mixed_forms"
+      ? list.filter(w=>SPECIFIC_FORM_IDS.some(id=>
+          sentenceDataForWord(w,"no_tense",id))).length
+      : list.filter(w=>
+          sentenceDataForWord(w,"no_tense",form.id)).length;
+    out[form.id]={ok:count>0,count,
+      reason:count>0?"":(!list.length
+        ? emptyWordsReason(hasSet)
+        : formUnavailableReason(form.id,list))};
+  }
+  return out;
+}
+function tenseAvailability(words,hasSet){
+  const list=dedupeChoiceWords(words);
+  const out={};
+  for(const tense of TENSES){
+    const count=tense.id==="mixed_tenses"
+      ? list.filter(w=>SPECIFIC_TENSE_IDS.some(id=>
+          sentenceStatementDataForWord(w,id,"statement"))).length
+      : tense.id==="no_tense"
+        ? list.filter(w=>
+            sentenceDataForWord(w,"no_tense","no_form")).length
+        : list.filter(w=>
+            sentenceStatementDataForWord(w,tense.id,"statement")).length;
+    out[tense.id]={ok:count>0,count,
+      reason:count>0?"":(!list.length
+        ? emptyWordsReason(hasSet)
+        : uiText("no word fits this tense",
+            "この時制に合う単語がありません"))};
+  }
+  return out;
+}
+/* Distinct sentence questions the selected form/tense can make
+   (the sentence game never repeats a word). */
+function sentenceQuestionCapacity(words,tenses,forms){
+  let total=0;
+  for(const w of dedupeChoiceWords(words)){
+    if(!sentenceWordEligible(w,tenses,forms)) continue;
+    for(const formId of sentenceFormsForWord(w,forms))
+      total+=(formId==="statement"||formId==="no_form")
+        ? sentenceTensesForWord(w,tenses).length : 1;
+  }
+  return total;
+}
+/* Largest selectable question count. Only the sentence-only game
+   is capped (it never repeats words, so more questions than
+   matching sentence variants cannot be delivered); other games
+   repeat words and always deliver the chosen count. */
+function questionCountCapacity(stateObj,words){
+  const types=cleanSelectedTypes(stateObj.selectedTypes);
+  if(types.length!==1||types[0]!=="fill_sentence") return Infinity;
+  const eff=effectiveSentenceChoice(stateObj.selectedTenses,
+    stateObj.selectedForms,stateObj.sentenceMode);
+  if(!eff.mode) return Infinity;
+  if(eff.mode==="tense"&&!eff.tenses.length) return Infinity;
+  if(eff.mode==="form"&&!eff.forms.length) return Infinity;
+  return sentenceQuestionCapacity(words,eff.tenses,eff.forms);
+}
+function pruneChoiceToWords(stateObj,words,hasSet){
+  let changed=false;
+  const typeAvail=typeAvailability(words,hasSet);
+  const types=cleanSelectedTypes(stateObj.selectedTypes)
+    .filter(id=>typeAvail[id]&&typeAvail[id].ok);
+  if(types.length!==cleanSelectedTypes(stateObj.selectedTypes).length)
+    changed=true;
+  stateObj.selectedTypes=types;
+  if(!types.includes("fill_sentence")){
+    if(stateObj.sentenceMode||stateObj.selectedTenses.length
+       ||stateObj.selectedForms.length) changed=true;
+    stateObj.sentenceMode=null;
+    stateObj.selectedTenses=[];
+    stateObj.selectedForms=[];
+  }else if(stateObj.sentenceMode==="form"){
+    const avail=formAvailability(words,hasSet);
+    const forms=cleanSelectedForms(stateObj.selectedForms)
+      .filter(id=>id!=="statement"&&avail[id]&&avail[id].ok);
+    if(forms.length!==cleanSelectedForms(stateObj.selectedForms)
+        .filter(id=>id!=="statement").length) changed=true;
+    stateObj.selectedForms=forms;
+  }else if(stateObj.sentenceMode==="tense"){
+    const avail=tenseAvailability(words,hasSet);
+    const tenses=cleanSelectedTenses(stateObj.selectedTenses)
+      .filter(id=>avail[id]&&avail[id].ok);
+    if(tenses.length!==cleanSelectedTenses(stateObj.selectedTenses).length)
+      changed=true;
+    stateObj.selectedTenses=tenses;
+  }
+  const capacity=questionCountCapacity(stateObj,words);
+  if(typeof stateObj.count==="number"&&stateObj.count>capacity){
+    stateObj.count=null; changed=true;
+  }
+  return changed;
+}
+/* Safety net for stale state (data changed without a rebuild):
+   a non-empty reason means START must stay disabled. */
+function impossibleChoiceReason(stateObj,words,hasSet){
+  const types=cleanSelectedTypes(stateObj.selectedTypes);
+  if(types.length){
+    const avail=typeAvailability(words,hasSet);
+    for(const id of types)
+      if(!avail[id].ok)
+        return typeInfo(id).title+": "+avail[id].reason+".";
+  }
+  if(types.includes("fill_sentence")){
+    if(stateObj.sentenceMode==="form"){
+      const avail=formAvailability(words,hasSet);
+      for(const id of cleanSelectedForms(stateObj.selectedForms))
+        if(id!=="statement"&&avail[id]&&!avail[id].ok)
+          return sentenceFormLabel(id)+": "+avail[id].reason+".";
+    }else if(stateObj.sentenceMode==="tense"){
+      const avail=tenseAvailability(words,hasSet);
+      for(const id of cleanSelectedTenses(stateObj.selectedTenses))
+        if(avail[id]&&!avail[id].ok)
+          return tenseLabel(id)+": "+avail[id].reason+".";
+    }
+  }
+  const capacity=questionCountCapacity(stateObj,words);
+  if(typeof stateObj.count==="number"&&stateObj.count>capacity)
+    return uiText("Only "+capacity+" sentence question(s) fit the "+
+      "selected set and form/tense — choose a smaller number or All.",
+      "選んだセットと形・時制に合う文の問題は"+capacity+
+      "問だけです。小さい数か「すべて」を選んでください。");
+  return "";
+}
+function setKeyHasWords(setKey){
+  return setWords(setKey).length>0;
+}
+function pruneEmptySelectedSets(stateObj){
+  stateObj.selectedSets=cleanSelectedSets(stateObj.selectedSets)
+    .filter(key=>setKeyHasWords(key));
+}
+
 const CARS = ["🚗","🚙","🚕","🚌","🚎","🏎️","🚓","🚑","🚒","🚐","🛻","🚚","🚛","🚜","🛵","🏍️","🚲","🛴","🚁","✈️"];
 const MAX_PLAYERS = 40;
 
@@ -1131,11 +1392,13 @@ function resetChoice(stateObj,presetSet){
   stateObj.order=null;
 }
 function choiceReady(stateObj){
-  return !!(cleanSelectedSets(stateObj.selectedSets).length&&stateObj.count
+  if(!(cleanSelectedSets(stateObj.selectedSets).length&&stateObj.count
     &&cleanSelectedTypes(stateObj.selectedTypes).length
     &&sentenceChoiceReady(stateObj.selectedTypes,stateObj.selectedTenses,
       stateObj.selectedForms,stateObj.sentenceMode)
-    &&cleanOrder(stateObj.order));
+    &&cleanOrder(stateObj.order))) return false;
+  return !impossibleChoiceReason(stateObj,
+    wordPool(stateObj.selectedSets).map(e=>e.w),true);
 }
 function choiceError(stateObj){
   if(!cleanSelectedSets(stateObj.selectedSets).length)
@@ -1145,6 +1408,9 @@ function choiceError(stateObj){
   const sentenceErr=sentenceChoiceError(stateObj.selectedTypes,
     stateObj.selectedTenses,stateObj.selectedForms,stateObj.sentenceMode);
   if(sentenceErr) return sentenceErr;
+  const impossible=impossibleChoiceReason(stateObj,
+    wordPool(stateObj.selectedSets).map(e=>e.w),true);
+  if(impossible) return impossible;
   if(!stateObj.count) return "Step 3: choose the number of questions.";
   if(!cleanOrder(stateObj.order))
     return "Step 4: choose the word order — In creation order or Random.";
@@ -1839,7 +2105,8 @@ function cleanLastGame(raw){
       ? cleanSelectedTenses(raw.tenses) : [],
     forms:sentenceMode==="form"
       ? cleanSelectedForms(raw.forms).filter(id=>id!=="statement") : [],
-    count:QUESTION_COUNTS.includes(raw.count)?raw.count:10,
+    count:raw.count===null?null
+      :QUESTION_COUNTS.includes(raw.count)?raw.count:10,
     order:cleanOrder(raw.order)||"sequential"};
 }
 /* Category / subgroup: a set can belong to a category (小学校, 中学校,
@@ -2992,13 +3259,15 @@ function wordPool(selectedSets){
 function resolveCount(selectedSets,count,selectedTypes,selectedTenses,selectedForms){
   if(count!=="all") return Math.max(0,Number(count)||0);
   const types=cleanSelectedTypes(selectedTypes);
-  
-
-
-  if(types.length===1&&types[0]==="fill_sentence")
-    return wordPool(selectedSets)
-      .filter(e=>sentenceWordEligible(e.w,selectedTenses,selectedForms)).length;
-  return wordPool(selectedSets).length;
+  const words=wordPool(selectedSets).map(e=>e.w);
+  if(types.length===1){
+    /* "All" = all words that can actually enter this game type
+       (e.g. only pictured words for Type from the picture). */
+    const ctx=typeChoiceContext(words);
+    return ctx.words.filter(w=>typeWordEligible(w,types[0],ctx,
+      selectedTenses,selectedForms)).length;
+  }
+  return words.length;
 }
 function makeQuestions(selectedSets,count,selectedTypes,order,selectedTenses,selectedForms){
   const types=cleanSelectedTypes(selectedTypes);
@@ -3025,8 +3294,9 @@ function makeQuestions(selectedSets,count,selectedTypes,order,selectedTenses,sel
     ? shuffle(pool)
     : pool.slice().sort((a,b)=>(a.setPos-b.setPos)
         ||(a.orderIndex-b.orderIndex)||(a.createdAt-b.createdAt));
-  const eligibleFor=(entry,type)=>type!=="fill_sentence"
-    ||sentenceWordEligible(entry.w,tenses,forms);
+  const typeCtx=typeChoiceContext(allWords);
+  const eligibleFor=(entry,type)=>
+    typeWordEligible(entry.w,type,typeCtx,tenses,forms);
   for(const type of types)
     if(!orderedPool.some(e=>eligibleFor(e,type))) return [];
   
@@ -3209,6 +3479,53 @@ function buildPills(id,values,label,current,setter,rebuild){
     box.appendChild(b);
   }
 }
+/* Question count: numbers larger than the sentence questions that
+   fit the selected set + form/tense are greyed out (the sentence
+   game never repeats words); a count that stops fitting is
+   deselected automatically. */
+function buildCountPicker(boxId,stateObj,opts){
+  opts=opts||{};
+  const box=$(boxId);
+  if(!box) return;
+  const words=opts.getWords?opts.getWords()
+    : wordPool(stateObj.selectedSets).map(e=>e.w);
+  const capacity=questionCountCapacity(stateObj,words);
+  if(typeof stateObj.count==="number"&&stateObj.count>capacity)
+    stateObj.count=null;
+  box.innerHTML="";
+  for(const v of QUESTION_COUNTS){
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="opt"+(v===stateObj.count?" sel":"");
+    b.textContent=v==="all"?"All":v+" questions";
+    b.disabled=typeof v==="number"&&v>capacity;
+    if(b.disabled)
+      b.setAttribute("aria-label",b.textContent+" — "+
+        uiText("only "+capacity+" sentence question(s) fit",
+          "文の問題は"+capacity+"問だけ合います"));
+    b.onclick=()=>{
+      if(b.disabled) return;
+      stateObj.count=v;
+      if(opts.rebuild) opts.rebuild();
+      else buildCountPicker(boxId,stateObj,opts);
+      if(opts.onChange) opts.onChange(v);
+    };
+    box.appendChild(b);
+  }
+  if(capacity!==Infinity&&QUESTION_COUNTS
+      .some(v=>typeof v==="number"&&v>capacity)){
+    const note=document.createElement("span");
+    note.className="countnote";
+    note.textContent=uiText(
+      "Only "+capacity+" sentence question(s) fit the selected "+
+      "set(s) and form/tense — larger numbers are greyed out. "+
+      "Choose a smaller number or All.",
+      "選んだセットと形・時制に合う文の問題は"+capacity+
+      "問だけです。大きい数は灰色で選べません。"+
+      "小さい数か「すべて」を選んでください。");
+    box.appendChild(note);
+  }
+}
 
 
 
@@ -3312,8 +3629,10 @@ function buildPublicSetPicker(box,stateObj,opts){
   const modes=document.createElement("div"); modes.className="typequick";
   const allBtn=document.createElement("button");
   allBtn.type="button"; allBtn.className="smallbtn"; allBtn.textContent="Select all sets";
+  allBtn.disabled=!getPublicSets().some(x=>x.words.length);
   allBtn.onclick=()=>{
-    stateObj.selectedSets=getPublicSets().map(x=>x.key); sync();};
+    stateObj.selectedSets=getPublicSets()
+      .filter(x=>x.words.length).map(x=>x.key); sync();};
   modes.appendChild(allBtn);
   box.appendChild(modes);
   const search=document.createElement("input");
@@ -3345,11 +3664,16 @@ function buildPublicSetPicker(box,stateObj,opts){
     renderPublicGroups(listBox,
       filterPublicSets(setupSearchText,setupCatalogFilter),entry=>{
       const lab=document.createElement("label");
-      lab.className="typecheck";
+      lab.className="typecheck"+(entry.words.length?"":" disabled");
+      if(!entry.words.length) lab.setAttribute("aria-disabled","true");
       lab.dataset.setKey=entry.key;
       const cb=document.createElement("input");
       cb.type="checkbox"; cb.value=entry.key;
-      cb.setAttribute("aria-label",entry.name);
+      cb.disabled=!entry.words.length;
+      cb.setAttribute("aria-label",entry.name
+        +(entry.words.length?""
+          :" — "+uiText("this set has no words",
+              "このセットには単語がありません")));
       cb.onchange=()=>{
         stateObj.selectedSets=cb.checked
           ? cleanSelectedSets([...stateObj.selectedSets,entry.key])
@@ -3358,7 +3682,10 @@ function buildPublicSetPicker(box,stateObj,opts){
       };
       lab.appendChild(cb);
       const body=document.createElement("span");
-      body.innerHTML=publicSetCardInner(entry);
+      body.innerHTML=publicSetCardInner(entry)
+        +(entry.words.length?""
+          : '<span class="why">'+esc(uiText("this set has no words",
+              "このセットには単語がありません"))+"</span>");
       lab.appendChild(body);
       labels[entry.key]={lab,cb};
       return lab;
@@ -3373,7 +3700,7 @@ function buildPublicSetPicker(box,stateObj,opts){
     }
   }
   function sync(){
-    stateObj.selectedSets=cleanSelectedSets(stateObj.selectedSets);
+    pruneEmptySelectedSets(stateObj);
     syncChecks();
     err.classList.toggle("show",!stateObj.selectedSets.length);
     if(opts.onChange) opts.onChange(stateObj.selectedSets);
@@ -3396,16 +3723,25 @@ function buildSetPicker(boxId,stateObj,opts){
   const modes=document.createElement("div"); modes.className="typequick";
   const allBtn=document.createElement("button");
   allBtn.type="button"; allBtn.className="smallbtn"; allBtn.textContent="Select all sets";
-  allBtn.onclick=()=>{stateObj.selectedSets=allSetKeys(); sync();};
+  allBtn.disabled=!allSetKeys().some(key=>setKeyHasWords(key));
+  allBtn.onclick=()=>{
+    stateObj.selectedSets=allSetKeys()
+      .filter(key=>setKeyHasWords(key)); sync();};
   modes.appendChild(allBtn);
   box.appendChild(modes);
   const grid=document.createElement("div"); grid.className="typegrid";
   const labels={};
-  const addSet=(key,icon,name,cnt)=>{
-    const lab=document.createElement("label"); lab.className="typecheck";
+  const addSet=(key,icon,name,cnt,wordCount)=>{
+    const lab=document.createElement("label");
+    lab.className="typecheck"+(wordCount?"":" disabled");
+    if(!wordCount) lab.setAttribute("aria-disabled","true");
     const cb=document.createElement("input");
     cb.type="checkbox"; cb.value=key;
-    cb.setAttribute("aria-label",name);
+    cb.disabled=!wordCount;
+    cb.setAttribute("aria-label",name
+      +(wordCount?""
+        :" — "+uiText("this set has no words",
+            "このセットには単語がありません")));
     cb.onchange=()=>{
       stateObj.selectedSets=cb.checked
         ? cleanSelectedSets([...stateObj.selectedSets,key])
@@ -3415,7 +3751,11 @@ function buildSetPicker(boxId,stateObj,opts){
     lab.appendChild(cb);
     lab.insertAdjacentHTML("beforeend",
       '<span class="tic">'+icon+'</span><span>'+esc(name)+
-      ' <span class="cnt">('+esc(cnt)+")</span></span>");
+      ' <span class="cnt">('+esc(cnt)+")</span>"+
+      (wordCount?""
+        : '<span class="why">'+esc(uiText("this set has no words",
+            "このセットには単語がありません"))+"</span>")+
+      "</span>");
     labels[key]={lab,cb};
     grid.appendChild(lab);
   };
@@ -3429,7 +3769,7 @@ function buildSetPicker(boxId,stateObj,opts){
     };
     const addOwn=set=>addSet("own:"+set.id,set.shared?"👥":"📚",
       set.name+(set.shared?" (shared)":" (me)"),
-      wordsLabel(set.words.length));
+      wordsLabel(set.words.length),set.words.length);
     for(const group of groupByCategory(ownForPicker,
         set=>setCategoryKey(set),set=>setCategoryLabel(set),
         set=>setSubgroup(set))){
@@ -3444,7 +3784,7 @@ function buildSetPicker(boxId,stateObj,opts){
     for(const key of allSetKeys()){
       if(SETS[key])
         addSet(key,SETS[key].icon,SETS[key].label,
-          wordsLabel(SETS[key].words.length));
+          wordsLabel(SETS[key].words.length),SETS[key].words.length);
     }
   }
   box.appendChild(grid);
@@ -3452,7 +3792,7 @@ function buildSetPicker(boxId,stateObj,opts){
   err.className="field-error"; err.textContent="Choose at least 1 set.";
   box.appendChild(err);
   function sync(){
-    stateObj.selectedSets=cleanSelectedSets(stateObj.selectedSets);
+    pruneEmptySelectedSets(stateObj);
     for(const key of Object.keys(labels)){
       const on=stateObj.selectedSets.includes(key);
       labels[key].cb.checked=on;
@@ -3521,6 +3861,11 @@ function buildTensePicker(container,stateObj,opts){
   opts=opts||{};
   if(!container) return;
   container.innerHTML="";
+  const words=opts.getWords?opts.getWords():[];
+  const hasSet=cleanSelectedSets(stateObj.selectedSets).length>0;
+  const avail=tenseAvailability(words,hasSet);
+  stateObj.selectedTenses=cleanSelectedTenses(stateObj.selectedTenses)
+    .filter(id=>avail[id]&&avail[id].ok);
   const box=document.createElement("div");
   box.className=opts.embedded?"sentence-subpick":"tensepick";
   const title=document.createElement("h4");
@@ -3537,6 +3882,15 @@ function buildTensePicker(container,stateObj,opts){
     "and the student types only the missing word. "+
     "Before starting you will see the sentence preview.";
   box.appendChild(hint);
+  if(TENSES.some(t=>!avail[t.id].ok)){
+    const note=document.createElement("p");
+    note.className="hinttxt"; note.style.marginTop="0";
+    note.textContent=uiText(
+      "Greyed-out tenses do not fit the words in the selected set(s) "+
+      "and cannot be selected.",
+      "灰色の時制は、選んだセットの単語には合わないので選べません。");
+    box.appendChild(note);
+  }
   const labels={};
   let lastGroup=null;
   for(const tense of TENSES){
@@ -3554,10 +3908,13 @@ function buildTensePicker(container,stateObj,opts){
     const grid=box.querySelector(
       '[data-tense-group="'+tense.group+'"]');
     const lab=document.createElement("label");
-    lab.className="typecheck";
+    lab.className="typecheck"+(avail[tense.id].ok?"":" disabled");
+    if(!avail[tense.id].ok) lab.setAttribute("aria-disabled","true");
     const cb=document.createElement("input");
     cb.type="checkbox"; cb.value=tense.id;
-    cb.setAttribute("aria-label",tense.label);
+    cb.disabled=!avail[tense.id].ok;
+    cb.setAttribute("aria-label",tense.label
+      +(avail[tense.id].ok?"":" — "+avail[tense.id].reason));
     cb.onchange=()=>{
       let next=cleanSelectedTenses(stateObj.selectedTenses);
       if(cb.checked){
@@ -3576,7 +3933,10 @@ function buildTensePicker(container,stateObj,opts){
     lab.appendChild(cb);
     lab.insertAdjacentHTML("beforeend",
       '<span><b>'+esc(tense.label)+"</b>"+
-      (tense.desc?" — "+esc(tense.desc):"")+"</span>");
+      (tense.desc?" — "+esc(tense.desc):"")+
+      (avail[tense.id].ok?""
+        : '<span class="why">'+esc(avail[tense.id].reason)+"</span>")+
+      "</span>");
     labels[tense.id]={lab,cb};
     grid.appendChild(lab);
   }
@@ -3590,11 +3950,14 @@ function buildTensePicker(container,stateObj,opts){
   box.appendChild(summary);
   container.appendChild(box);
   function sync(){
-    stateObj.selectedTenses=cleanSelectedTenses(stateObj.selectedTenses);
+    stateObj.selectedTenses=cleanSelectedTenses(stateObj.selectedTenses)
+      .filter(id=>avail[id]&&avail[id].ok);
     for(const tense of TENSES){
       const on=stateObj.selectedTenses.includes(tense.id);
       labels[tense.id].cb.checked=on;
+      labels[tense.id].cb.disabled=!avail[tense.id].ok;
       labels[tense.id].lab.classList.toggle("sel",on);
+      labels[tense.id].lab.classList.toggle("disabled",!avail[tense.id].ok);
     }
     const chosen=stateObj.selectedTenses;
     err.classList.toggle("show",!chosen.length);
@@ -3619,8 +3982,11 @@ function buildFormPicker(container,stateObj,opts){
   opts=opts||{};
   if(!container) return;
   container.innerHTML="";
+  const words=opts.getWords?opts.getWords():[];
+  const hasSet=cleanSelectedSets(stateObj.selectedSets).length>0;
+  const avail=formAvailability(words,hasSet);
   stateObj.selectedForms=cleanSelectedForms(stateObj.selectedForms)
-    .filter(id=>id!=="statement");
+    .filter(id=>id!=="statement"&&avail[id]&&avail[id].ok);
   const box=document.createElement("div");
   box.className=opts.embedded?"sentence-subpick":"tensepick";
   const title=document.createElement("h4");
@@ -3636,6 +4002,15 @@ function buildFormPicker(container,stateObj,opts){
     "I like with verbs and nouns, and I am only "+
     "with adjectives.";
   box.appendChild(hint);
+  if(SENTENCE_FORMS.some(f=>f.id!=="statement"&&!avail[f.id].ok)){
+    const note=document.createElement("p");
+    note.className="hinttxt"; note.style.marginTop="0";
+    note.textContent=uiText(
+      "Greyed-out forms do not fit the words in the selected set(s) "+
+      "and cannot be selected.",
+      "灰色の形は、選んだセットの単語には合わないので選べません。");
+    box.appendChild(note);
+  }
   const labels={};
   let lastGroup=null;
   for(const form of SENTENCE_FORMS.filter(f=>f.id!=="statement")){
@@ -3652,10 +4027,13 @@ function buildFormPicker(container,stateObj,opts){
     }
     const grid=box.querySelector('[data-form-group="'+form.group+'"]');
     const lab=document.createElement("label");
-    lab.className="typecheck";
+    lab.className="typecheck"+(avail[form.id].ok?"":" disabled");
+    if(!avail[form.id].ok) lab.setAttribute("aria-disabled","true");
     const cb=document.createElement("input");
     cb.type="checkbox"; cb.value=form.id;
-    cb.setAttribute("aria-label",form.label);
+    cb.disabled=!avail[form.id].ok;
+    cb.setAttribute("aria-label",form.label
+      +(avail[form.id].ok?"":" — "+avail[form.id].reason));
     cb.onchange=()=>{
       let next=cleanSelectedForms(stateObj.selectedForms);
       if(cb.checked){
@@ -3674,7 +4052,10 @@ function buildFormPicker(container,stateObj,opts){
     lab.appendChild(cb);
     lab.insertAdjacentHTML("beforeend",
       '<span><b>'+esc(form.label)+"</b>"+
-      (form.desc?" — "+esc(form.desc):"")+"</span>");
+      (form.desc?" — "+esc(form.desc):"")+
+      (avail[form.id].ok?""
+        : '<span class="why">'+esc(avail[form.id].reason)+"</span>")+
+      "</span>");
     labels[form.id]={lab,cb};
     grid.appendChild(lab);
   }
@@ -3689,11 +4070,13 @@ function buildFormPicker(container,stateObj,opts){
   container.appendChild(box);
   function sync(){
     stateObj.selectedForms=cleanSelectedForms(stateObj.selectedForms)
-      .filter(id=>id!=="statement");
+      .filter(id=>id!=="statement"&&avail[id]&&avail[id].ok);
     for(const form of SENTENCE_FORMS.filter(f=>f.id!=="statement")){
       const on=stateObj.selectedForms.includes(form.id);
       labels[form.id].cb.checked=on;
+      labels[form.id].cb.disabled=!avail[form.id].ok;
       labels[form.id].lab.classList.toggle("sel",on);
+      labels[form.id].lab.classList.toggle("disabled",!avail[form.id].ok);
     }
     const chosen=stateObj.selectedForms;
     err.classList.toggle("show",!chosen.length);
@@ -3724,9 +4107,9 @@ function buildFormPicker(container,stateObj,opts){
       if(skipped.length)
         text+=" Skipped: "+skipped.map(w=>w.jp+" — "+w.en+" ("+
           sentenceSkipReason(w,tenses,chosen)+")").join("; ")+".";
-      if(!included.length)
-        text+=" ⚠️ "+noSentenceWordsMessage(words,
-          {mode:"form",forms:chosen});
+      /* No "no matching words" warning here: a form with zero
+         matching words is greyed out above and cannot be chosen,
+         so a chosen form always has at least one entering word. */
     }
     summary.textContent=text;
   }
@@ -4066,11 +4449,18 @@ function buildTypePicker(boxId,stateObj,opts){
   const box=$(boxId);
   if(!box) return;
   box.innerHTML="";
+  const words=opts.getWords?opts.getWords()
+    : wordPool(stateObj.selectedSets).map(e=>e.w);
+  const hasSet=cleanSelectedSets(stateObj.selectedSets).length>0;
+  const avail=typeAvailability(words,hasSet);
+  pruneChoiceToWords(stateObj,words,hasSet);
   const quick=document.createElement("div"); quick.className="typequick";
   const quickBtn=(label,types)=>{
     const b=document.createElement("button");
     b.type="button"; b.className="smallbtn"; b.textContent=label;
-    b.onclick=()=>{stateObj.selectedTypes=types.slice(); sync();};
+    const usable=types.filter(id=>avail[id]&&avail[id].ok);
+    b.disabled=types.length>0&&!usable.length;
+    b.onclick=()=>{stateObj.selectedTypes=usable.slice(); sync();};
     quick.appendChild(b);
   };
   quickBtn("All",TYPE_IDS);
@@ -4078,13 +4468,26 @@ function buildTypePicker(boxId,stateObj,opts){
   quickBtn("Typing only",TYPING_TYPE_IDS);
   quickBtn("Choosing only",CHOICE_TYPE_IDS);
   box.appendChild(quick);
+  if(TYPES.some(t=>!avail[t.id].ok)){
+    const note=document.createElement("p");
+    note.className="hinttxt"; note.style.marginTop="0";
+    note.textContent=uiText(
+      "Greyed-out game types do not fit the words in the selected "+
+      "set(s) and cannot be selected.",
+      "灰色のゲームタイプは、選んだセットの単語には合わないので選べません。");
+    box.appendChild(note);
+  }
   const grid=document.createElement("div"); grid.className="typegrid";
   const labels={};
   for(const t of TYPES){
-    const lab=document.createElement("label"); lab.className="typecheck";
+    const lab=document.createElement("label");
+    lab.className="typecheck"+(avail[t.id].ok?"":" disabled");
+    if(!avail[t.id].ok) lab.setAttribute("aria-disabled","true");
     const cb=document.createElement("input");
     cb.type="checkbox"; cb.value=t.id;
-    cb.setAttribute("aria-label",t.title);
+    cb.disabled=!avail[t.id].ok;
+    cb.setAttribute("aria-label",t.title
+      +(avail[t.id].ok?"":" — "+avail[t.id].reason));
     cb.onchange=()=>{
       stateObj.selectedTypes=cb.checked
         ? cleanSelectedTypes([...stateObj.selectedTypes,t.id])
@@ -4093,7 +4496,10 @@ function buildTypePicker(boxId,stateObj,opts){
     };
     lab.appendChild(cb);
     lab.insertAdjacentHTML("beforeend",
-      '<span class="tic">'+t.icon+'</span><span>'+esc(t.title)+"</span>");
+      '<span class="tic">'+t.icon+'</span><span>'+esc(t.title)+
+      (avail[t.id].ok?""
+        : '<span class="why">'+esc(avail[t.id].reason)+"</span>")+
+      "</span>");
     labels[t.id]={lab,cb};
     grid.appendChild(lab);
   }
@@ -4105,11 +4511,14 @@ function buildTypePicker(boxId,stateObj,opts){
   const sentenceWrap=document.createElement("div");
   box.appendChild(sentenceWrap);
   function sync(){
-    stateObj.selectedTypes=cleanSelectedTypes(stateObj.selectedTypes);
+    stateObj.selectedTypes=cleanSelectedTypes(stateObj.selectedTypes)
+      .filter(id=>avail[id]&&avail[id].ok);
     for(const t of TYPES){
       const on=stateObj.selectedTypes.includes(t.id);
       labels[t.id].cb.checked=on;
+      labels[t.id].cb.disabled=!avail[t.id].ok;
       labels[t.id].lab.classList.toggle("sel",on);
+      labels[t.id].lab.classList.toggle("disabled",!avail[t.id].ok);
     }
     err.classList.toggle("show",!stateObj.selectedTypes.length);
     if(needsTenseChoice(stateObj.selectedTypes)){
@@ -4176,14 +4585,16 @@ function renderJoinIdentity(){
 }
 function buildSetup(){
   settings.selectedSets=cleanSelectedSets(settings.selectedSets);
+  const refreshCount=()=>buildCountPicker("countOpts",settings,
+    {rebuild:buildSetup});
   const refreshTypes=()=>buildTypePicker("setupTypePicker",settings,
     {getSetKeys:()=>settings.selectedSets,
-     onChange:()=>{setupSummary();updateStartButtons();msg("setupMsg","","ok");}});
+     onChange:()=>{refreshCount();setupSummary();updateStartButtons();msg("setupMsg","","ok");}});
   buildSetPicker("setupSetPicker",settings,
     {publicOnly:true,
      onChange:()=>{refreshTypes();setupSummary();updateStartButtons();msg("setupMsg","","ok");}});
   refreshTypes();
-  buildPills("countOpts",QUESTION_COUNTS,v=>v==="all"?"All":v+" questions",settings.count,v=>settings.count=v,buildSetup);
+  refreshCount();
   buildOrderPicker("setupOrderPicker",settings,
     {onChange:()=>{setupSummary();updateStartButtons();msg("setupMsg","","ok");}});
   buildPills("timeOpts",[10,20,30,60],v=>"⏱️ "+v+" sec",settings.time,v=>settings.time=v,buildSetup);
@@ -4223,14 +4634,19 @@ function renderPublicCatalog(){
     const card=document.createElement("button");
     card.type="button"; card.className="pubcard";
     card.dataset.setKey=entry.key;
+    card.disabled=!entry.words.length;
     card.innerHTML=publicSetCardInner(entry,
-      '<span class="study">Study Alone ▶</span>');
+      entry.words.length?'<span class="study">Study Alone ▶</span>':"")
+      +(entry.words.length?""
+        : '<span class="why">'+esc(uiText("this set has no words",
+            "このセットには単語がありません"))+"</span>");
     card.onclick=()=>openPublicSet(entry.key);
     return card;
   });
 }
 function openPublicSet(setKey){
-  if(!publicSetByKey(setKey)) return;
+  const entry=publicSetByKey(setKey);
+  if(!entry||!entry.words.length) return;
   resetChoice(solo,setKey);
   soloPhase="setup";
   msg("soloMsg","","ok");
@@ -4254,11 +4670,13 @@ function buildSolo(){
         +esc(wordsLabel(setWords(key).length))+")</span>"
       : "";
   }
+  const refreshCount=()=>buildCountPicker("soloCountOpts",solo,
+    {rebuild:buildSolo});
   const refreshTypes=()=>buildTypePicker("soloTypePicker",solo,
     {getSetKeys:()=>solo.selectedSets,
-     onChange:()=>{updateStartButtons();msg("soloMsg","","ok");}});
+     onChange:()=>{refreshCount();updateStartButtons();msg("soloMsg","","ok");}});
   refreshTypes();
-  buildPills("soloCountOpts",QUESTION_COUNTS,v=>v==="all"?"All":v+" questions",solo.count,v=>solo.count=v,buildSolo);
+  refreshCount();
   buildOrderPicker("soloOrderPicker",solo,
     {onChange:()=>{updateStartButtons();msg("soloMsg","","ok");}});
   updateStartButtons();
@@ -4268,15 +4686,15 @@ function buildSolo(){
 function buildTeacherTest(){
   if(!$("teacherTestSetPicker")) return;
   teacherTest.selectedSets=cleanSelectedSets(teacherTest.selectedSets);
+  const refreshCount=()=>buildCountPicker("teacherTestCountOpts",
+    teacherTest,{rebuild:buildTeacherTest});
   const refreshTypes=()=>buildTypePicker("teacherTestTypePicker",teacherTest,
     {getSetKeys:()=>teacherTest.selectedSets,
-     onChange:()=>{updateStartButtons();msg("teacherTestMsg","","ok");}});
+     onChange:()=>{refreshCount();updateStartButtons();msg("teacherTestMsg","","ok");}});
   buildSetPicker("teacherTestSetPicker",teacherTest,
     {onChange:()=>{refreshTypes();updateStartButtons();msg("teacherTestMsg","","ok");}});
   refreshTypes();
-  buildPills("teacherTestCountOpts",QUESTION_COUNTS,
-    v=>v==="all"?"All":v+" questions",
-    teacherTest.count,v=>teacherTest.count=v,buildTeacherTest);
+  refreshCount();
   buildOrderPicker("teacherTestOrderPicker",teacherTest,
     {onChange:()=>{updateStartButtons();msg("teacherTestMsg","","ok");}});
   updateStartButtons();
@@ -6645,7 +7063,8 @@ function rememberGameChoice(s,types,count,order,tenses,forms,sentenceMode){
     tenses:mode==="tense"?cleanSelectedTenses(tenses):[],
     forms:mode==="form"
       ? cleanSelectedForms(forms).filter(id=>id!=="statement") : [],
-    count:QUESTION_COUNTS.includes(count)?count:(prev?prev.count:10),
+    count:count===null?null
+      :QUESTION_COUNTS.includes(count)?count:(prev?prev.count:10),
     order:cleanOrder(order)||(prev?prev.order:"sequential")};
   saveOwnSets();
 }
@@ -6687,10 +7106,8 @@ function renderSetGamePanel(){
     '" data-game-mode="race">🏁 Race</button></div>'+
     '<label class="f">Game type</label>'+
     '<div id="setTypePicker"></div>'+
-    '<label class="f">Number of questions</label><div class="opts">'+
-    QUESTION_COUNTS.map(v=>
-      '<button type="button" class="opt'+(setGame.count===v?" sel":"")+
-      '" data-game-count="'+v+'">'+(v==="all"?"All":v)+"</button>").join("")+"</div>"+
+    '<label class="f">Number of questions</label>'+
+    '<div class="opts" id="setCountOpts"></div>'+
     '<label class="f">Order</label><div id="setOrderPicker"></div>'+
     '<div id="setGameMsg"></div>'+
     '<div class="btnrow"><button type="button" class="bigbtn green" '+
@@ -6703,22 +7120,19 @@ function renderSetGamePanel(){
     const sentenceErr=needsTense
       ? sentenceChoiceError(types,setGame.selectedTenses,
           setGame.selectedForms,setGame.sentenceMode) : "";
-    let blocker="";
-    if(needsTense&&!sentenceErr){
-      const eff=effectiveSentenceChoice(setGame.selectedTenses,
-        setGame.selectedForms,setGame.sentenceMode);
-      if(!draftWords.some(w=>sentenceWordEligible(w,eff.tenses,eff.forms)))
-        blocker=noSentenceWordsMessage(draftWords,eff);
-    }
+    const blocker=types.length&&!sentenceErr
+      ? impossibleChoiceReason(setGame,draftWords,true) : "";
     const startBtn=$("setGameStartBtn"), hint=$("setGameHint");
     if(startBtn) startBtn.disabled=
-      !(types.length&&hasWords&&!sentenceErr&&!blocker);
+      !(types.length&&hasWords&&setGame.count&&!sentenceErr&&!blocker);
     if(hint) hint.textContent=!hasWords
       ? "Add JP — EN words to the set first, then choose a game type."
       : !types.length
         ? "Choose at least 1 game type to unlock START."
         : sentenceErr ? sentenceErr
         : blocker ? "⚠️ "+blocker
+        : !setGame.count
+          ? "Choose the number of questions to unlock START."
         : needsTense
           ? "START will show the sentence preview ("+
             sentenceSummaryText(setGame).replace(" • sentences: ","")+
@@ -6729,17 +7143,14 @@ function renderSetGamePanel(){
     const typeBtn=$("setGameTypeBtn");
     if(typeBtn) typeBtn.textContent=gameTypeButtonText(s);
   };
-  const onChoice=()=>{persistSetGameChoice();updateSetGameStart();};
+  const refreshSetCount=()=>buildCountPicker("setCountOpts",setGame,
+    {getWords:()=>draftWords.slice(),rebuild:renderSetGamePanel,
+     onChange:()=>{persistSetGameChoice();updateSetGameStart();}});
+  const onChoice=()=>{
+    refreshSetCount(); persistSetGameChoice(); updateSetGameStart();
+  };
   panel.querySelectorAll("[data-game-mode]").forEach(b=>{
     b.onclick=()=>{setGame.mode=b.dataset.gameMode;renderSetGamePanel();};
-  });
-  panel.querySelectorAll("[data-game-count]").forEach(b=>{
-    b.onclick=()=>{
-      setGame.count=b.dataset.gameCount==="all"
-        ? "all" : Number(b.dataset.gameCount);
-      persistSetGameChoice();
-      renderSetGamePanel();
-    };
   });
   $("setGameCloseBtn").onclick=()=>{
     setGame.open=false; renderSetHeader();
@@ -6747,6 +7158,7 @@ function renderSetGamePanel(){
   $("setGameStartBtn").onclick=startSetGame;
   buildTypePicker("setTypePicker",setGame,
     {getWords:()=>draftWords.slice(),onChange:onChoice});
+  refreshSetCount();
   buildOrderPicker("setOrderPicker",setGame,{onChange:onChoice});
   updateSetGameStart();
 }
@@ -6781,7 +7193,16 @@ function startSetGame(){
     msg("setGameMsg","⚠️ "+sentenceErr,"err");
     return;
   }
-  autoSaveDraftSet(); 
+  const impossible=impossibleChoiceReason(setGame,draftWords,true);
+  if(impossible){
+    msg("setGameMsg","⚠️ "+impossible,"err");
+    return;
+  }
+  if(!setGame.count){
+    msg("setGameMsg","⚠️ Choose the number of questions to unlock START.","err");
+    return;
+  }
+  autoSaveDraftSet();
   if(!s.words.length){
     msg("setGameMsg","⚠️ The set has no words. Add JP — EN words above.","err");
     return;
