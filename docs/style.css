@@ -5,7 +5,7 @@
   *{box-sizing:border-box}html,body{margin:0;padding:0}
   body{font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Segoe UI",system-ui,-apple-system,sans-serif;
     color:var(--ink);background:linear-gradient(180deg,var(--sky),#eef9ff 45%,var(--sky2));min-height:100vh}
-  .wrap{max-width:1080px;margin:0 auto;padding:58px 14px 48px}
+  .wrap{max-width:1080px;margin:0 auto;padding:14px 14px 48px}
   
   .hidden{display:none!important}
   .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
@@ -549,7 +549,7 @@
   .filterrow .menuwrap{flex:none}
   .filterrow .smallbtn{max-width:none}
   @media (max-width:560px){
-    .wrap{padding:58px 10px 40px}
+    .wrap{padding:10px 10px 40px}
     .card{padding:16px 14px}
     .quickbar{gap:6px;padding:8px}
     .quickadd{padding:12px 13px;font-size:16px}
