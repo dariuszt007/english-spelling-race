@@ -1519,6 +1519,11 @@ let syncedMirrorCache = new Map();
 
 let ownSets = [];
 let teacherId = null;
+/* False until Firebase Auth reports the persisted session (or its
+   absence) after page load. While false, the teacher panel shows
+   "Checking saved login…" instead of flashing the login form, so a
+   teacher who stayed logged in never looks logged out on refresh. */
+let authStateKnown = false;
 let editingSetId = null, draftWords = [], editingWordIndex = -1;
 let raceEvents = [], prevPlayers = {}, lastAnswerAt = {}, statsSavedFor = "";
 
@@ -4807,15 +4812,29 @@ async function initFirebase(){
       import(base+"firebase-database.js"),import(base+"firebase-firestore.js")]);
     fb.fns={...dbM}; fb.authFns=authM; fb.fsFns=fsM;
     fb.app=appM.initializeApp(firebaseConfig);
-    fb.auth=authM.getAuth(fb.app);
-    
-
-    try{await authM.setPersistence(fb.auth,authM.browserLocalPersistence);}catch(e){}
+    /* Persistent teacher session: browserLocalPersistence is set at
+       Auth initialization, before any sign-in, so a logged-in teacher
+       stays logged in after refreshing the page and after closing and
+       reopening the browser. Only a manual Log out (signOut below) or
+       clearing the browser's site data ends the session. */
+    try{
+      fb.auth=authM.initializeAuth(fb.app,
+        {persistence:authM.browserLocalPersistence});
+    }catch(e){
+      fb.auth=authM.getAuth(fb.app);
+      try{await authM.setPersistence(fb.auth,
+        authM.browserLocalPersistence);}catch(_){}
+    }
     fb.db=dbM.getDatabase(fb.app);
     fb.fs=fsM.getFirestore(fb.app);
+    /* First onAuthStateChanged fires only after the persisted session
+       has been restored, so `user` here is the saved teacher (or the
+       saved anonymous student session) — never sign in anonymously
+       before this resolves, or it would replace the teacher session. */
     const user=await new Promise(resolve=>{
       const unsub=authM.onAuthStateChanged(fb.auth,u=>{unsub();resolve(u);});
     });
+    authStateKnown=true;
     if(user){
       applyAuthUser(user);
     }else{
@@ -4832,7 +4851,13 @@ async function initFirebase(){
     return true;
   })();
   try{return await fb.authReady;}
-  catch(e){fb.authReady=null;throw e;}
+  catch(e){
+    fb.authReady=null;
+    /* Auth could not be restored (e.g. offline): stop showing
+       "Checking saved login…" and let the teacher log in manually. */
+    if(!authStateKnown){authStateKnown=true;renderTeacherPanel();}
+    throw e;
+  }
 }
 function fbError(e,id){
   if(e&&e.message==="firebase-config-empty"){msg(id,FIREBASE_KEYS_MSG,"err");return;}
@@ -7198,8 +7223,8 @@ async function teacherAuth(create){
     await migrateGuestData(guestUid);
     $("teacherPinInput").value="";
     msg("teacherMsg",create
-      ? "✅ Created teacher account “"+id+"” (PIN "+pin.length+"-digit) and logged in. Sets will be saved in Firebase."
-      : "✅ Logged in as "+id+". Sets and statistics load from Firebase.","ok");
+      ? "✅ Created teacher account “"+id+"” (PIN "+pin.length+"-digit) and logged in. Sets will be saved in Firebase. You will stay logged in on this device until you log out."
+      : "✅ Logged in as "+id+". Sets and statistics load from Firebase. You will stay logged in on this device until you log out.","ok");
     renderTeacherPanel(); buildSetup(); buildSolo();
   }catch(e){
     const code=(e&&e.code)||"";
@@ -7255,10 +7280,10 @@ $("teacherLogoutBtn").onclick=async()=>{
     await fb.authFns.signOut(fb.auth);
     const cred=await fb.authFns.signInAnonymously(fb.auth);
     applyAuthUser(cred.user);
-    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase.","ok");
+    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase. You will stay logged out after refreshing the page.","ok");
   }catch(e){
     teacherId=null; ownSets=[];
-    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase.","ok");
+    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase. You will stay logged out after refreshing the page.","ok");
     renderTeacherPanel(); buildSetup(); buildSolo();
   }
 };
@@ -7643,9 +7668,23 @@ function renderSetHeader(){
 
 function renderTeacherPanel(){
   const logged=!!teacherId;
+  /* While the persisted Firebase session is still being restored,
+     show neither the login form nor guest actions — only the
+     "Checking saved login…" note. */
+  const checking=!logged&&!isTestMode()&&firebaseConfigured()&&
+    !authStateKnown;
+  const checkingBox=$("authCheckingBox");
+  if(checkingBox) checkingBox.classList.toggle("hidden",!checking);
+  /* Home-screen proof of the restored session: the corner button
+     shows the teacher ID while logged in. */
+  const homeBtn=$("modePanelHome");
+  if(homeBtn){
+    const label=logged?("👩‍🏫 "+teacherId+" ✓"):"👩‍🏫 Teacher Panel";
+    if(homeBtn.textContent!==label) homeBtn.textContent=label;
+  }
   const lead=$("teacherLead");
   if(lead){
-    lead.classList.toggle("hidden",logged);
+    lead.classList.toggle("hidden",logged||checking);
     lead.textContent=isTestMode()
       ? "🧪 TEST mode: log in (ID + PIN only) — ready accounts "+
         "test / 1234, teacher / 1111, demo / 0000 — or start "+
@@ -7666,9 +7705,9 @@ function renderTeacherPanel(){
   }
   
 
-  $("loginBox").classList.toggle("hidden",logged);
+  $("loginBox").classList.toggle("hidden",logged||checking);
   $("loggedBox").classList.toggle("hidden",!logged);
-  $("teacherGuestActions").classList.toggle("hidden",logged);
+  $("teacherGuestActions").classList.toggle("hidden",logged||checking);
   $("teacherTools").classList.toggle("hidden",!logged);
   if(logged) $("loggedAs").textContent=teacherId;
   if(!logged&&panelScreen!=="sets") closeSetEditor();
