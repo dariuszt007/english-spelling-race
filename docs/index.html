@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <title>English Spelling Race 🏁</title>
-<link rel="stylesheet" href="style.css?v=aee689c9">
+<link rel="stylesheet" href="style.css?v=4c6dd13f">
 </head>
 <body>
 
@@ -422,16 +422,16 @@
           <div id="raceMsg"></div>
           <div class="btnrow" style="margin-top:8px">
             <button class="bigbtn green hidden" id="startRaceBtn">▶ START RACE</button>
-            <button class="ghostbtn hidden" id="joinAsPlayerBtn">👑 Join as Host</button>
+            <button class="ghostbtn hidden" id="joinAsPlayerBtn" type="button">🏁 Join as a participant</button>
             <button class="ghostbtn hidden" id="endRaceBtn">⏹️ End race</button>
             <button class="bigbtn hidden" id="againRaceBtn">🔁 Play again</button>
-            <button class="ghostbtn" id="leaveBtn">✖ Leave</button>
+            <button class="ghostbtn leavebtn" id="leaveBtn" type="button">✕ Leave</button>
+          </div>
+          <div id="joinAsPlayerRow" class="hidden" style="display:flex;gap:8px;margin-top:10px">
+            <input id="teacherNickInput" class="txt" type="text" maxlength="12" value="先生" style="flex:1">
+            <button class="bigbtn" id="joinAsPlayerGoBtn" type="button">Join</button>
           </div>
         </div>
-      </div>
-      <div id="participantsWrap">
-        <label class="f" style="margin-top:14px">Players <span class="en"></span></label>
-        <div class="participants" id="participants"></div>
       </div>
     </div>
 
@@ -443,6 +443,7 @@
         <span class="chip">🔥 Streak: <b id="qStreak">0</b></span>
         <span class="chip timer hidden" id="qTimer">⏱️ <b>20</b></span>
         <span class="hearts hidden" id="qHearts">❤️❤️❤️</span>
+        <button class="ghostbtn leavebtn" id="exitGameBtn" type="button">✕ Leave</button>
       </div>
       <div class="progress"><div id="qProgress"></div></div>
       <div class="timebar hidden" id="qTimeBarWrap"><div id="qTimeBar"></div></div>
@@ -482,6 +483,11 @@
       <div id="tracks"></div>
     </div>
 
+    <div class="card hidden" id="participantsCard">
+      <h3 style="margin:0 0 8px">Participants</h3>
+      <div id="participantsList"></div>
+    </div>
+
     
     <div class="card hidden" id="podiumCard">
       <h2 style="text-align:center">🏆 Race results</h2>
@@ -506,13 +512,24 @@
     </div>
   </div>
 </div>
+<div class="previewoverlay hidden" id="leaveConfirm" role="dialog"
+     aria-modal="true" aria-labelledby="leaveConfirmText">
+  <div class="previewcard" style="max-width:440px;text-align:center">
+    <p class="lead" id="leaveConfirmText" style="font-size:20px;font-weight:900"></p>
+    <div class="btnrow" style="justify-content:center">
+      <button class="bigbtn" id="leaveConfirmYes" type="button"
+        style="background:linear-gradient(180deg,#e5484d,#c62828);box-shadow:0 6px 0 #8c1d18">✕ Leave</button>
+      <button class="ghostbtn" id="leaveConfirmNo" type="button">← Stay</button>
+    </div>
+  </div>
+</div>
 <div class="qrmodal hidden" id="qrModal" role="dialog" aria-modal="true" aria-label="QR code">
   <button type="button" class="qrmodal-close" id="qrModalClose">✕ Close</button>
   <div class="qrmodal-code" id="qrModalCode"></div>
   <div class="qrmodal-pin" id="qrModalPin"></div>
 </div>
 <script src="assets/firebaseConfig.js"></script>
-<script src="data.js?v=cd844c07"></script>
-<script src="app.js?v=67895cdb"></script>
+<script src="data.js?v=8301110b"></script>
+<script src="app.js?v=c5b8eb56"></script>
 </body>
 </html>

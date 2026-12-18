@@ -4603,10 +4603,10 @@ function renderHostIdentity(){
     ? '<div class="notice ok" style="margin:0">⭐ You are logged in as a teacher: <b>'+
       esc(teacherId)+'</b> <span class="teacherbadge">⭐ Teacher</span><br>'+
       "You don’t enter a nickname — in the race you play under your teacher ID. "+
-      "After creating the room, click “Join as Host” if you want to play.</div>"
+      "After creating the room, click “Join as a participant” if you want to play.</div>"
     : '<div class="notice warn" style="margin:0">👑 Quick mode without logging in: '+
-      "you don’t enter a nickname. After creating the room click “Join as Host”, "+
-      "if you want to play together with students.</div>";
+      "after creating the room click “Join as a participant”, check the nickname "+
+      "and click “Join” if you want to play together with students.</div>";
   renderJoinIdentity();
 }
 
@@ -4910,7 +4910,7 @@ async function startRaceWithPayload(payload,msgId){
     msg(msgId,"","ok");
     listenRoom(); show("viewRace"); renderRace();
     msg("raceMsg","🧪 TEST mode: the room exists only in this tab. "+
-      "Click “Join as Host”, then START RACE. PIN "+code+
+      "Click “Join as a participant”, then START RACE. PIN "+code+
       " will also work in “Join Race” in the same tab.","warn");
     return true;
   }
@@ -4968,7 +4968,7 @@ async function joinRoom(code,nickname,opts){
     const payload=parsePayload(data);
     if(!payload) throw new Error("wronggame");
     const players=data.players||(data.players={});
-    const entries=Object.entries(players).map(([id,pl])=>({id:Number(id),...jp}));
+    const entries=Object.entries(players).map(([id,pl])=>({id:Number(id),...pl}));
     const sameNick=entries.find(pl=>(pl.nickname||"").toLowerCase()===nickname.toLowerCase());
     if(sameNick&&sameNick.online!==false) throw new Error("nicktaken");
     const mine=sameNick||null;
@@ -5110,7 +5110,7 @@ function handleRoomData(data){
       stopQuestionTimer();
       state.mode=null; state.myId=null; game=null;
       openJoinView();
-      msg("joinMsg","⚠️ The teacher removed you from the race.","warn");
+      msg("joinMsg","⚠️ The teacher removed you from the race. Join again.","warn");
       return;
     }
     const playing=state.mode==="student"||state.teacherPlaying;
@@ -5273,102 +5273,271 @@ $("againRaceBtn").onclick=async()=>{
     onEdit:()=>msg("raceMsg",
       "✏️ The new race was not started — fix the sets or sentence choice and try again.","warn")});
 };
-$("joinAsPlayerBtn").onclick=async()=>{
+/* Teacher joins the race as a participant, the romaji-race way:
+   a logged-in teacher joins at once under the teacher ID (no choice);
+   without logging in, a nickname row opens (default 先生) with a
+   Join button. The teacher gets an extra place (maxPlayers +1), so
+   students keep theirs; removing himself gives the place back. */
+$("joinAsPlayerBtn").onclick=()=>{
+  if(teacherId){ joinAsPlayer(teacherId); return; }
+  $("joinAsPlayerRow").classList.toggle("hidden");
+  $("teacherNickInput").focus();
+};
+$("joinAsPlayerGoBtn").onclick=()=>{
+  joinAsPlayer($("teacherNickInput").value.trim().slice(0,12)||"先生");
+};
+async function joinAsPlayer(nickname){
   if(state.mode!=="teacher"||(!isTestMode()&&!fb.db)||state.teacherPlaying) return;
-  const nickname=teacherId||"Host";
+  nickname=String(nickname||"").trim().slice(0,12)||"先生";
+  const myUid=isTestMode()?"mock-host":fb.uid;
+  const entries=Object.entries(state.players||{})
+    .map(([id,pl])=>({id:Number(id),...pl}));
+  if(entries.some(pl=>(pl.nickname||"").toLowerCase()===nickname.toLowerCase()
+      &&pl.uid!==myUid)){
+    msg("raceMsg","⚠️ That nickname is already taken. Choose another one.","err");
+    return;
+  }
+  const used=new Set(entries.map(pl=>pl.id));
+  const mine=entries.find(pl=>pl.uid===myUid);
+  const max=(state.room&&state.room.maxPlayers)||MAX_PLAYERS;
+  /* teacher gets an extra place: participants +1, students keep theirs.
+     Live RTDB rules may still cap maxPlayers at 40 until the updated
+     database.rules.json (41) is published; then the teacher simply
+     joins within the current limit, as before. */
+  let effMax=max, raised=false;
+  if(!mine&&max<=MAX_PLAYERS){
+    if(isTestMode()){
+      const room=mockDB.races[state.roomCode];
+      if(room){ room.maxPlayers=max+1; effMax=max+1; raised=true; }
+    }else{
+      try{
+        await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
+          {maxPlayers:max+1});
+        effMax=max+1; raised=true;
+      }catch(e){ effMax=max; }
+    }
+  }
+  const rollbackMax=async()=>{
+    if(!raised) return;
+    if(isTestMode()){
+      const room=mockDB.races[state.roomCode];
+      if(room) room.maxPlayers=max;
+    }else{
+      try{
+        await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
+          {maxPlayers:max});
+      }catch(e){}
+    }
+  };
+  const slot=mine?mine.id
+    :Array.from({length:effMax},(_,i)=>i+1).find(i=>!used.has(i));
+  if(slot==null){
+    await rollbackMax();
+    msg("raceMsg","⚠️ The race is full.","err"); return;
+  }
   if(isTestMode()){
     const room=mockDB.races[state.roomCode];
     if(!room) return;
-    const entries=Object.entries(room.players||{})
-      .map(([id,pl])=>({id:Number(id),...jp}));
-    const mine=entries.find(pl=>pl.uid==="mock-host");
-    const used=new Set(entries.map(pl=>pl.id));
-    const max=room.maxPlayers||MAX_PLAYERS;
-    const slot=mine?mine.id:Array.from({length:max},(_,i)=>i+1).find(i=>!used.has(i));
-    if(slot==null){msg("raceMsg","⚠️ The race is full (40 players).","err");return;}
+    room.players=room.players||{};
     room.players[slot]={uid:"mock-host",nickname,isTeacher:!!teacherId,
-      isHost:true,online:true,progress:0,qIndex:0,correctChars:0,mistakes:0,
-      joinedAt:Date.now(),updatedAt:Date.now()};
+      isHost:true,online:true,
+      progress:mine&&mine.progress||0,qIndex:mine&&mine.qIndex||0,
+      correctChars:mine&&mine.correctChars||0,mistakes:mine&&mine.mistakes||0,
+      joinedAt:mine&&mine.joinedAt||Date.now(),updatedAt:Date.now()};
     state.teacherPlaying=true; state.myId=slot; state.raceKey="";
     state.myNickname=nickname;
+    $("joinAsPlayerRow").classList.add("hidden");
     if(state.payload) startLocalGame(0);
-    notifyMockRoom(); renderRace();
+    persistTestRaces(); notifyMockRoom(); renderRace();
     return;
   }
-  const entries=Object.entries(state.players).map(([id,p])=>({id:Number(id),...p}));
-  const mine=entries.find(p=>p.uid===fb.uid);
-  const used=new Set(entries.map(p=>p.id));
-  const max=state.room.maxPlayers||MAX_PLAYERS;
-  const slot=mine?mine.id:Array.from({length:max},(_,i)=>i+1).find(i=>!used.has(i));
-  if(slot==null){msg("raceMsg","⚠️ The race is full (40 players).","err");return;}
   try{
     const {ref,runTransaction,onDisconnect}=fb.fns;
-    const result=await runTransaction(ref(fb.db,"races/"+state.roomCode+"/players/"+slot),cur=>{
+    const result=await runTransaction(
+      ref(fb.db,"races/"+state.roomCode+"/players/"+slot),cur=>{
       if(cur&&cur.uid&&cur.uid!==fb.uid) return;
       return {uid:fb.uid,nickname,isTeacher:!!teacherId,isHost:true,
-        online:true,progress:0,qIndex:0,correctChars:0,
-        mistakes:0,joinedAt:Math.round(serverNow()),updatedAt:Math.round(serverNow())};
+        online:true,progress:cur&&cur.progress||0,qIndex:cur&&cur.qIndex||0,
+        correctChars:cur&&cur.correctChars||0,mistakes:cur&&cur.mistakes||0,
+        joinedAt:cur&&cur.joinedAt||Math.round(serverNow()),
+        updatedAt:Math.round(serverNow())};
     });
-    if(!result.committed){msg("raceMsg","⚠️ The race is full.","err");return;}
-    onDisconnect(ref(fb.db,"races/"+state.roomCode+"/players/"+slot)).update({online:false});
+    if(!result.committed){
+      await rollbackMax();
+      msg("raceMsg","⚠️ The race is full.","err"); return;
+    }
+    onDisconnect(ref(fb.db,"races/"+state.roomCode+"/players/"+slot))
+      .update({online:false});
     state.teacherPlaying=true; state.myId=slot; state.raceKey="";
     state.myNickname=nickname;
+    $("joinAsPlayerRow").classList.add("hidden");
+    msg("raceMsg","","ok");
     if(state.payload) startLocalGame(0);
     renderRace();
   }catch(e){fbError(e,"raceMsg");}
-};
-$("leaveBtn").onclick=async()=>{
+}
+/* Removing a participant, the romaji-race way: a red Remove button on
+   every row of the Participants card (the teacher's own row too), one
+   click, no confirmation. Removing himself: his extra place
+   disappears too (maxPlayers -1) and he can join again. Unlike
+   romaji-race the card stays during the race, so the host can also
+   remove a participant mid-race. The removed student is sent back to
+   the join screen with a message and does not come back by himself
+   (handleRoomData). */
+async function removeParticipant(id){
+  if(state.mode!=="teacher") return;
+  const isMe=Number(id)===state.myId;
+  if(isTestMode()){
+    const room=mockDB.races[state.roomCode];
+    if(!room||!room.players||!room.players[id]) return;
+    delete room.players[id];
+    if(isMe){
+      room.maxPlayers=Math.max(2,(room.maxPlayers||MAX_PLAYERS)-1);
+      state.teacherPlaying=false; state.myId=null; state.myNickname="";
+      game=null;
+    }
+    persistTestRaces(); notifyMockRoom(); renderRace();
+    return;
+  }
+  if(!fb.db) return;
+  try{
+    await fb.fns.remove(
+      fb.fns.ref(fb.db,"races/"+state.roomCode+"/players/"+id));
+    delete state.players[id];
+    if(isMe){
+      try{
+        await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
+          {maxPlayers:Math.max(2,
+            ((state.room&&state.room.maxPlayers)||MAX_PLAYERS)-1)});
+      }catch(e){/* rules may still cap at 40; the place stays */}
+      state.teacherPlaying=false; state.myId=null; state.myNickname="";
+      game=null;
+    }
+    renderRace();
+  }catch(e){fbError(e,"raceMsg");}
+}
+function renderParticipants(){
+  const card=$("participantsCard"); if(!card) return;
+  const status=state.room&&state.room.status;
+  const show=state.mode==="teacher"&&
+    (status==="lobby"||status==="countdown"||status==="racing"||!status)&&
+    Object.keys(state.players).length>0;
+  card.classList.toggle("hidden",!show);
+  if(!show) return;
+  const entries=Object.entries(state.players)
+    .map(([id,pl])=>({id:Number(id),...pl}))
+    .sort((a,b)=>a.id-b.id);
+  $("participantsList").innerHTML=entries.map(pl=>
+    '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;'+
+    'border-bottom:1px solid #e3e9f2">'+
+    "<span>"+carFor(pl.id)+"</span>"+
+    '<b style="flex:1">'+esc(pl.nickname||("ID "+pl.id))+
+    (pl.id===state.myId?" ★":"")+(pl.online===false?" 💤":"")+"</b>"+
+    '<button class="ghostbtn" type="button" data-remove-id="'+pl.id+'"'+
+    ' style="background:#d93636;color:#fff;border-color:#d93636">'+
+    "🗑️ Remove</button></div>").join("");
+  $("participantsList").querySelectorAll("[data-remove-id]").forEach(btn=>{
+    btn.addEventListener("click",()=>removeParticipant(btn.dataset.removeId));
+  });
+}
+/* Leaving: a visible ✕ Leave button in the room card (lobby) and in
+   the question card (racing, Study Alone, Quick Race). Clicking asks
+   for confirmation first. A student disappears from the participants
+   list; the host ends the room for everyone with a message. */
+function askLeave(){
+  const text=state.mode==="solo"
+    ? "Leave the game? Your progress will be lost."
+    : state.mode==="teacher"
+      ? "Leave the race? The room will end for everyone."
+      : "Leave the race? You will disappear from the participants list.";
+  $("leaveConfirmText").textContent=text;
+  $("leaveConfirm").classList.remove("hidden");
+  $("leaveConfirmNo").focus();
+}
+$("leaveBtn").onclick=askLeave;
+$("exitGameBtn").onclick=askLeave;
+$("leaveConfirmNo").onclick=()=>$("leaveConfirm").classList.add("hidden");
+$("leaveConfirm").addEventListener("click",e=>{
+  if(e.target===$("leaveConfirm")) $("leaveConfirm").classList.add("hidden");
+});
+$("leaveConfirmYes").onclick=async()=>{
+  $("leaveConfirm").classList.add("hidden");
   const wasTeacher=state.mode==="teacher";
+  const wasSolo=state.mode==="solo";
   const status=state.room&&state.room.status;
   const testCode=isTestMode()?state.roomCode:null;
-  if(isTestMode()){
-    
-
-    const room=testCode&&mockDB.races[testCode];
-    if(room&&state.myId!=null&&room.players&&room.players[state.myId])
-      room.players[state.myId].online=false;
+  const goHome=()=>{
     stopQuestionTimer(); stopCountdownTick();
     state.mode=null; state.roomCode=null; state.myId=null;
     state.teacherPlaying=false; state.testControl=false; game=null;
     show("viewHome"); renderHomeXp();
-    if(testCode&&room)
+  };
+  if(wasSolo){ goHome(); return; }
+  if(isTestMode()){
+    const room=testCode&&mockDB.races[testCode];
+    let keptForTest=false;
+    if(room){
+      room.players=room.players||{};
+      if(wasTeacher){
+        const others=Object.entries(room.players)
+          .filter(([id,pl])=>Number(id)!==state.myId&&!pl.isHost&&!pl.isTeacher);
+        if(others.length||status==="racing"||status==="countdown"){
+          /* host ends the room for everyone */
+          room.status="finished";
+          room.createdAt=Date.now();
+          try{
+            const payload=JSON.parse(room.questionsJson||"{}");
+            payload.hostLeft=true;
+            room.questionsJson=JSON.stringify(payload);
+          }catch(e){}
+          if(state.myId!=null&&room.players[state.myId])
+            room.players[state.myId].online=false;
+        }else{
+          /* TEST only: nobody else is in yet — keep the room so the
+             same tab can still test student joining by PIN. */
+          keptForTest=true;
+          if(state.myId!=null&&room.players[state.myId])
+            room.players[state.myId].online=false;
+        }
+      }else if(state.myId!=null){
+        delete room.players[state.myId]; /* student disappears */
+      }
+      persistTestRaces();
+    }
+    goHome();
+    if(keptForTest)
       msg("homeMsg","🧪 TEST mode: room "+testCode+" is still in memory "+
         "this tab — “Join Race” + PIN "+testCode+
         " will test student joining.","warn");
+    else if(wasTeacher)
+      msg("homeMsg","🏁 The teacher ended the race.","warn");
+    else
+      msg("homeMsg","You left the race.","ok");
     return;
   }
   try{
     if(wasTeacher&&fb.db&&state.roomCode&&state.payload){
+      /* host ends the room for everyone, lobby and racing alike */
       const payload={...state.payload,hostLeft:true};
-      if(status==="lobby"){
-        await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
-          {status:"finished",questionsJson:JSON.stringify(payload),
-           createdAt:Math.round(serverNow())});
-      }else if(status==="racing"||status==="countdown"){
-        await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
-          {questionsJson:JSON.stringify(payload)});
-      }
+      await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode),
+        {status:"finished",questionsJson:JSON.stringify(payload),
+         createdAt:Math.round(serverNow())});
+      if(state.myId!=null)
+        await fb.fns.update(
+          fb.fns.ref(fb.db,"races/"+state.roomCode+"/players/"+state.myId),
+          {online:false,updatedAt:Math.round(serverNow())});
+    }else if(state.myId!=null&&fb.db&&state.roomCode){
+      /* student disappears from the participants list */
+      await fb.fns.remove(
+        fb.fns.ref(fb.db,"races/"+state.roomCode+"/players/"+state.myId));
     }
-    if(state.myId!=null&&fb.db&&state.roomCode)
-      await fb.fns.update(fb.fns.ref(fb.db,"races/"+state.roomCode+"/players/"+state.myId),
-        {online:false,updatedAt:Math.round(serverNow())});
   }catch(e){}
   if(fb.unsub){fb.unsub();fb.unsub=null;}
   stopResultsListener(); raceResults={}; selectedResultStudent=null;
-  stopQuestionTimer(); stopCountdownTick();
-  state.mode=null; state.roomCode=null; state.myId=null; state.teacherPlaying=false; game=null;
-  show("viewHome"); renderHomeXp();
+  goHome();
+  msg("homeMsg",wasTeacher?"🏁 The teacher ended the race."
+    :"You left the race.",wasTeacher?"warn":"ok");
 };
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -5834,14 +6003,12 @@ function renderRace(){
   const canControl=canControlRace();
   $("startRaceBtn").classList.toggle("hidden",!(canControl&&status==="lobby"));
   $("joinAsPlayerBtn").classList.toggle("hidden",!(isTeacher&&!state.teacherPlaying&&status==="lobby"));
-  $("joinAsPlayerBtn").textContent=teacherId
-    ? "⭐ Join as Host ("+teacherId+")" : "👑 Join as Host";
+  if(state.teacherPlaying||status!=="lobby") $("joinAsPlayerRow").classList.add("hidden");
   $("endRaceBtn").classList.toggle("hidden",!(canControl&&(status==="racing"||status==="countdown")));
   $("againRaceBtn").classList.toggle("hidden",!(canControl&&(status==="finished"||allFinished)));
-  $("participantsWrap").classList.toggle("hidden",state.mode==="solo");
 
   if(payload.hostLeft&&status!=="finished")
-    msg("raceMsg","ℹ️ The teacher left the race — the race continues. Good luck!","warn");
+    msg("raceMsg","🏁 The teacher ended the race.","warn");
   else if(state.mode==="student"&&status==="lobby"&&state.testControl&&!PRODUCTION)
     msg("raceMsg","🧪 TEST mode: you are a student ("+state.myNickname+
       ") — click START RACE to test the race in this tab. "+
@@ -5853,30 +6020,7 @@ function renderRace(){
   else if(state.mode!=="teacher")
     msg("raceMsg","","ok");
 
-  const part=$("participants"); part.innerHTML="";
-  for(const [id,p] of Object.entries(state.players).sort((a,b)=>a[0]-b[0])){
-    const el=document.createElement("span"); el.className="participant";
-    el.innerHTML=carFor(Number(id))+" "+esc(playerDisplayName(p))+(p.online===false?" 💤":"");
-    
-    if(isTeacher&&Number(id)!==state.myId&&(isTestMode()||p.uid!==fb.uid)){
-      const del=document.createElement("button");
-      del.textContent="🗑️"; del.title="Remove player from the race";
-      del.onclick=async()=>{
-        if(Number(id)===state.myId) return;
-        if(isTestMode()){
-          const room=mockDB.races[state.roomCode];
-          if(room&&room.players){delete room.players[id];notifyMockRoom();}
-          return;
-        }
-        if(p.uid===fb.uid) return;
-        try{await fb.fns.remove(fb.fns.ref(fb.db,"races/"+state.roomCode+"/players/"+id));}
-        catch(e){fbError(e,"raceMsg");}
-      };
-      el.appendChild(del);
-    }
-    part.appendChild(el);
-  }
-  if(!n) part.innerHTML='<span class="hinttxt">Nobody has joined yet. Show the class the PIN or QR code.</span>';
+  renderParticipants();
 
   const tracks=$("tracks"); tracks.innerHTML="";
   for(const p of ranking()){
@@ -6117,6 +6261,7 @@ function showQuestion(){
   $("kbBanner").classList.add("hidden");
   hideKbHint("answerKbHint");
   game.locked=false; game.questionShown=true; game.hintUsed=false;
+  game.arrangeSync=null;
   game.sel=null; game.matched={}; game.matchSel=null; game.matchWrong=0;
   game.questionStartedAt=Date.now();
   $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
@@ -6199,18 +6344,65 @@ function showQuestion(){
     if(!q.scrambled)
       for(let t=0;t<12&&letters.join("")===q.answer.replace(/ /g,"");t++) letters=shuffle(letters);
     const row=document.createElement("div"); row.className="letters";
-    for(const ch of letters){
+    const tiles=letters.map(ch=>{
       const tile=document.createElement("button");
-      tile.className="tile"; tile.textContent=ch;
+      tile.type="button"; tile.className="tile"; tile.textContent=ch;
+      tile.dataset.ch=ch;
+      row.appendChild(tile);
+      return tile;
+    });
+    /* The answer input is the source of truth; tiles mirror it.
+       Click an unused letter to add it, click a used (faded) letter
+       to put it back, type or Backspace in the input — the tiles
+       always follow, so a wrong letter can always be corrected. */
+    const btns=document.createElement("div"); btns.className="arrangebtns";
+    const undoBtn=document.createElement("button");
+    undoBtn.type="button"; undoBtn.className="ghostbtn";
+    undoBtn.textContent="↩ Undo";
+    const clearBtn=document.createElement("button");
+    clearBtn.type="button"; clearBtn.className="ghostbtn";
+    clearBtn.textContent="✕ Clear";
+    btns.append(undoBtn,clearBtn);
+    const syncTiles=()=>{
+      const taken=new Set(), posOf=new Map();
+      [...input.value].forEach((ch,i)=>{
+        const idx=tiles.findIndex((t,j)=>!taken.has(j)&&
+          t.dataset.ch.toLowerCase()===ch.toLowerCase());
+        if(idx>=0){ taken.add(idx); posOf.set(idx,i); }
+      });
+      tiles.forEach((t,j)=>{
+        t.classList.toggle("used",taken.has(j));
+        t.dataset.pos=taken.has(j)?String(posOf.get(j)):"";
+      });
+      undoBtn.disabled=clearBtn.disabled=!input.value||game.locked;
+    };
+    game.arrangeSync=syncTiles;
+    tiles.forEach(tile=>{
       tile.onclick=()=>{
         if(game.locked) return;
-        tile.classList.add("used"); input.value+=ch; input.focus();
+        if(tile.classList.contains("used")){
+          const pos=Number(tile.dataset.pos);
+          input.value=input.value.slice(0,pos)+input.value.slice(pos+1);
+        }else{
+          input.value+=tile.dataset.ch;
+        }
+        syncTiles(); input.focus();
       };
-      row.appendChild(tile);
-    }
-    stage.appendChild(row);
+    });
+    undoBtn.onclick=()=>{
+      if(game.locked||!input.value) return;
+      input.value=input.value.slice(0,-1);
+      syncTiles(); input.focus();
+    };
+    clearBtn.onclick=()=>{
+      if(game.locked||!input.value) return;
+      input.value="";
+      syncTiles(); input.focus();
+    };
+    stage.append(row,btns);
     stage.insertAdjacentHTML("beforeend",
-      '<p class="lead" style="text-align:center">You can click the letters or type on the keyboard.</p>');
+      '<p class="lead" style="text-align:center">You can click the letters or type on the keyboard. Click a used letter to put it back.</p>');
+    syncTiles();
     input.placeholder="Type the word…"; input.lang="en";
   }else if(q.type==="dictation"){
     
@@ -6362,6 +6554,23 @@ $("checkBtn").onclick=checkAnswer;
 $("checkTilesBtn").onclick=checkAnswer;
 $("answerInput").addEventListener("keydown",e=>{
   if(e.key==="Enter"){e.stopPropagation();checkAnswer();}
+});
+/* Arrange letters: typing and Backspace in the input free/take the
+   matching tiles; Backspace also works when focus is on a tile. */
+$("answerInput").addEventListener("input",()=>{
+  if(game&&game.arrangeSync&&!game.locked) game.arrangeSync();
+});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Backspace"||!game||game.locked||game.done||!game.arrangeSync)
+    return;
+  if($("viewRace").classList.contains("hidden")) return;
+  const tag=e.target&&e.target.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA") return; /* native delete + input sync */
+  const input=$("answerInput");
+  if(!input.value) return;
+  e.preventDefault();
+  input.value=input.value.slice(0,-1);
+  game.arrangeSync(); input.focus();
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&e.target.id!=="nextBtn"&&game&&game.locked&&!game.done&&

@@ -22,7 +22,13 @@
   .opts{display:flex;flex-wrap:wrap;gap:8px}
   .opt{border:3px solid var(--line);background:#fbfdff;color:var(--ink);border-radius:999px;
     padding:9px 16px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
-  .opt:hover{border-color:var(--accent2)}
+  /* Hover frame only with a real mouse: on iPad a tap leaves :hover
+     stuck on the next screen, framing an option nobody selected.
+     The orange frame means "selected" (.sel) and nothing else. */
+  @media (hover:hover) and (pointer:fine){
+    .opt:hover{border-color:var(--accent2)}
+    .typecheck:hover{border-color:var(--accent2)}
+  }
   .opt.sel{background:#fff3e0;border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,122,26,.25)}
   .opt .cnt{color:var(--muted);font-size:13px}
   .opt:disabled{background:#eef1f4;border-color:#cfd8e0;color:#8a97a3;
@@ -156,10 +162,6 @@
   .qrmodal-code img,.qrmodal-code canvas{max-width:100%;height:auto}
   .qrmodal-pin{font-size:48px;font-weight:900;letter-spacing:.18em;text-indent:.18em;
     line-height:1.2;text-align:center}
-  .participants{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  .participant{background:#f2f9ff;border:2px solid var(--line);border-radius:999px;
-    padding:6px 8px 6px 14px;font-weight:800;display:flex;gap:8px;align-items:center}
-  .participant button{border:none;background:#ffe3e3;border-radius:999px;cursor:pointer;font-size:14px;padding:3px 8px}
   .lane{display:flex;align-items:center;gap:10px;padding:3px 0}
   .lane .who{width:190px;font-weight:900;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lane .who .detail{display:block;color:var(--muted);font-size:11px;font-weight:700}
@@ -225,7 +227,14 @@
     background:#fff7e0;border:3px solid var(--accent2);border-radius:12px;font-size:26px;font-weight:900;
     cursor:pointer;font-family:inherit;color:var(--ink)}
   .tile:hover{border-color:var(--accent)}
-  .tile.used{opacity:.22;pointer-events:none}
+  .tile.used{opacity:.22}
+  .tile.used:hover{opacity:.45;border-color:var(--bad)}
+  .arrangebtns{display:flex;justify-content:center;gap:8px;margin-top:8px}
+  .arrangebtns .ghostbtn{padding:6px 16px;font-size:14px}
+  .arrangebtns .ghostbtn:disabled{opacity:.4;cursor:not-allowed}
+  .leavebtn{background:#ffe3e3!important;border-color:#e5484d!important;
+    color:#8c1d18!important;font-weight:900}
+  .qmeta .leavebtn{margin-left:auto;padding:6px 16px;font-size:14px}
   .pattern{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
   .pattern .ch{width:44px;height:56px;display:flex;align-items:center;justify-content:center;
     font-size:28px;font-weight:900;border-bottom:5px solid var(--line)}
@@ -332,7 +341,6 @@
   .typegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px}
   .typecheck{display:flex;gap:10px;align-items:center;border:3px solid var(--line);background:#fbfdff;
     border-radius:14px;padding:11px 13px;font-weight:800;font-size:15px;cursor:pointer;line-height:1.3}
-  .typecheck:hover{border-color:var(--accent2)}
   .typecheck.sel{background:#fff3e0;border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,122,26,.22)}
   .typecheck.disabled{background:#eef1f4;border-color:#cfd8e0;color:#8a97a3;
     cursor:not-allowed;box-shadow:none}
