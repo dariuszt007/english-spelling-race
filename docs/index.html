@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <title>English Spelling Race 🏁</title>
-<link rel="stylesheet" href="style.css?v=4c6dd13f">
+<link rel="stylesheet" href="style.css?v=1f159836">
 </head>
 <body>
 
@@ -420,7 +420,7 @@
         <div style="flex:1;min-width:220px">
           <div class="statline" id="roomStats"></div>
           <div id="raceMsg"></div>
-          <div class="btnrow" style="margin-top:8px">
+          <div class="btnrow" id="roomBtnRow" style="margin-top:8px">
             <button class="bigbtn green hidden" id="startRaceBtn">▶ START RACE</button>
             <button class="ghostbtn hidden" id="joinAsPlayerBtn" type="button">🏁 Join as a participant</button>
             <button class="ghostbtn hidden" id="endRaceBtn">⏹️ End race</button>
@@ -462,8 +462,11 @@
           <button class="bigbtn blue" id="checkTilesBtn">CHECK ✓</button>
         </div>
         <div class="kbhint" id="answerKbHint" aria-live="polite"></div>
+        <div class="emptywarn hidden" id="emptyAnswerMsg" role="alert"
+             aria-live="polite"></div>
         <div class="answerrow">
           <button class="ghostbtn hidden" id="hintBtn">💡 Hint</button>
+          <button class="ghostbtn hidden" id="dontKnowBtn" type="button">🤷 I don't know</button>
         </div>
         <div id="qFeedback"></div>
         <div class="btnrow" style="justify-content:flex-end">
@@ -529,7 +532,7 @@
   <div class="qrmodal-pin" id="qrModalPin"></div>
 </div>
 <script src="assets/firebaseConfig.js"></script>
-<script src="data.js?v=39f945b2"></script>
-<script src="app.js?v=59fb815f"></script>
+<script src="data.js?v=332c9a30"></script>
+<script src="app.js?v=b3fcd794"></script>
 </body>
 </html>

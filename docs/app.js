@@ -1539,6 +1539,8 @@ function isImgUrl(u){return typeof u==="string"&&/^(https?:|data:|blob:)/.test(u
 function show(view){
   for(const v of ["viewHome","viewJoin","viewSolo","viewSetup","viewTeacher","viewRace"])
     $(v).classList.toggle("hidden", v!==view);
+  /* Compact game screen: less top padding, no TEST mode bar. */
+  document.body.classList.toggle("inrace", view==="viewRace");
   window.scrollTo({top:0});
 }
 function msg(id,text,kind){
@@ -1612,7 +1614,9 @@ function mountRequiredPicture(q,stage,onReady){
       im.alt="";
       stage.innerHTML='<div class="bigpic required"></div>';
       stage.firstChild.appendChild(im);
-      setControlsEnabled(true);
+      /* "I don't know" can finish the question while the picture
+         is still loading — then controls must stay disabled. */
+      if(!(game&&game.locked)) setControlsEnabled(true);
       if(onReady) onReady();
     };
     im.onerror=()=>{if(!done){done=true;clearTimeout(timer);tryNext();}};
@@ -3484,15 +3488,21 @@ function renderGameTopBar(selectedTypes){
   const now=game&&total?Math.min(game.idx+1,total):null;
   const payloadEff=effectiveSentenceChoice(payload.selectedTenses,
     payload.selectedForms,payload.sentenceMode);
-  bar.innerHTML='<span class="lbl">Sets: '+
-    esc(payload.setLabel||setLabels(payload.setKeys||[payload.setKey]))+
-    " | Game type: "+esc(typesLabel(types))+
+  /* One small line: the full text stays in the title, the visible
+     line ellipsizes instead of wrapping over the question. */
+  const headText="Sets: "+
+    (payload.setLabel||setLabels(payload.setKeys||[payload.setKey]))+
+    " | Game type: "+typesLabel(types)+
     (payloadEff.mode==="tense"
-      ? " | Tense: "+esc(tensesLabel(payloadEff.tenses))
+      ? " | Tense: "+tensesLabel(payloadEff.tenses)
       : payloadEff.mode==="form"
-        ? " | Form: "+esc(formsLabel(payloadEff.forms)) : "")+
-    " | Order: "+esc(orderLabel(payload.order))+
-    (total?" | Question "+(now||1)+" / "+total:"")+"</span>"+
+        ? " | Form: "+formsLabel(payloadEff.forms) : "")+
+    " | Order: "+orderLabel(payload.order)+
+    (total?" | Question "+(now||1)+" / "+total:"");
+  bar.title=headText+" | Playing: "+
+    types.map(id=>typeInfo(id).short).join(", ");
+  bar.onclick=()=>bar.classList.toggle("expanded");
+  bar.innerHTML='<span class="lbl">'+esc(headText)+"</span>"+
     '<span class="lbl">Playing:</span>'+types.map(id=>{
       const t=typeInfo(id);
       return '<span class="typebadge">'+t.icon+" "+esc(t.short)+"</span>";
@@ -6048,6 +6058,10 @@ function renderRace(){
   const leaveOnQuestion=playing&&status!=="lobby";
   $("leaveBtn").classList.toggle("hidden",leaveOnQuestion);
   $("exitGameBtn").classList.toggle("hidden",!leaveOnQuestion);
+  /* No empty button row taking space during the race. */
+  $("roomBtnRow").classList.toggle("hidden",
+    ![...$("roomBtnRow").children]
+      .some(b=>!b.classList.contains("hidden")));
   if(playing&&game){
     if(status==="lobby"){
       $("kbBanner").classList.add("hidden");
@@ -6057,6 +6071,8 @@ function renderRace(){
       $("qStage").innerHTML='<div class="bigpic small">🚗</div>';
       $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
       $("hintBtn").classList.add("hidden");
+      $("dontKnowBtn").classList.add("hidden");
+      $("emptyAnswerMsg").classList.add("hidden");
       $("qFeedback").innerHTML=""; $("nextBtn").classList.add("hidden");
     }else if((status==="countdown"&&countdownDoneFor!==room.startAt)
         ||(status==="racing"&&room.startAt
@@ -6089,6 +6105,8 @@ function showCountdown(){
   $("qPrompt").textContent="The race starts in…";
   $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
   $("hintBtn").classList.add("hidden");
+  $("dontKnowBtn").classList.add("hidden");
+  $("emptyAnswerMsg").classList.add("hidden");
   $("qFeedback").innerHTML=""; $("nextBtn").classList.add("hidden");
   const update=fromTick=>{
     
@@ -6175,6 +6193,8 @@ function missingPattern(word,hiddenLetters){
         onJapanese:noteJapaneseInGame,onValidInput:noteValidInGame});
       inp.addEventListener("input",()=>{
         inp.value=inp.value.replace(/[^a-zA-Z]/g,"").toLowerCase();
+        inp.classList.remove("invalid");
+        hideEmptyAnswerMsg();
         if(inp.value){
           const boxes=[...box.querySelectorAll("input.ch")];
           const next=boxes[boxes.indexOf(inp)+1];
@@ -6269,6 +6289,7 @@ function showQuestion(){
   $("kbBanner").classList.add("hidden");
   hideKbHint("answerKbHint");
   game.locked=false; game.questionShown=true; game.hintUsed=false;
+  game.dontKnow=false;
   game.arrangeSync=null;
   game.sel=null; game.matched={}; game.matchSel=null; game.matchWrong=0;
   game.questionStartedAt=Date.now();
@@ -6277,7 +6298,9 @@ function showQuestion(){
   $("qFeedback").innerHTML=""; $("nextBtn").classList.add("hidden");
   const input=$("answerInput");
   input.value=""; input.disabled=false; input.classList.remove("shake","invalid");
-  $("checkBtn").disabled=false;
+  $("checkBtn").disabled=false; $("checkTilesBtn").disabled=false;
+  $("clearTilesBtn").disabled=false;
+  $("emptyAnswerMsg").classList.add("hidden");
   const typeInfo=TYPES.find(t=>t.id===q.type);
   
 
@@ -6312,6 +6335,13 @@ function showQuestion(){
   $("hintBtn").classList.toggle("hidden",
     !q.hint||q.type==="fill_sentence"||q.type==="dictation");
   $("hintBtn").disabled=false;
+  /* "I don't know" next to Hint in every typing type, so a student
+     who does not know the word can always move on. */
+  const typingTypes=["typing_en","fill_letters","fill_sentence",
+    "dictation","image_typing","arrange_letters"];
+  $("dontKnowBtn").classList.toggle("hidden",!typingTypes.includes(q.type));
+  $("dontKnowBtn").disabled=false;
+  $("dontKnowBtn").textContent=uiText("🤷 I don't know","🤷 わからない");
 
   if(q.type==="typing_en"){
     prompt.innerHTML="🇯🇵 "+esc(q.prompt)+" → 🇬🇧 ?";
@@ -6322,6 +6352,7 @@ function showQuestion(){
     input.placeholder="Type the word…"; input.lang="en";
     mountRequiredPicture(q,stage,()=>{
       game.pictureReady=true;
+      if(game.locked) return;
       game.questionStartedAt=Date.now();
       startQuestionTimer();
     });
@@ -6382,6 +6413,7 @@ function showQuestion(){
         t.classList.toggle("used",taken.has(j));
         t.dataset.pos=taken.has(j)?String(posOf.get(j)):"";
       });
+      if(input.value) hideEmptyAnswerMsg();
       undoBtn.disabled=clearBtn.disabled=!input.value||game.locked;
     };
     game.arrangeSync=syncTiles;
@@ -6456,7 +6488,9 @@ function showQuestion(){
 }
 $("clearTilesBtn").onclick=()=>{
   if(!game||game.locked) return;
-  document.querySelectorAll("#qStage input.ch").forEach(i=>i.value="");
+  hideEmptyAnswerMsg();
+  document.querySelectorAll("#qStage input.ch").forEach(i=>{
+    i.value=""; i.classList.remove("invalid");});
   const first=document.querySelector("#qStage input.ch");
   if(first) first.focus();
 };
@@ -6523,9 +6557,51 @@ function isCorrect(ans){
   
   return (q.answerAlternatives||[]).some(a=>norm(ans)===norm(a));
 }
+/* CHECK with an empty or incomplete answer must never be silent:
+   show a big visible message, shake the field the student can see
+   (for Fill in the letters that is the empty letter boxes, not the
+   hidden answer input) and focus the first empty place. */
+function hideEmptyAnswerMsg(){
+  const el=$("emptyAnswerMsg");
+  if(el) el.classList.add("hidden");
+}
+function showEmptyAnswerMsg(kind){
+  const q=currentQ();
+  const el=$("emptyAnswerMsg");
+  el.textContent=kind==="picture"
+    ? uiText("🖼️ Wait for the picture first!","🖼️ えを まってね！")
+    : q.type==="fill_letters"
+    ? uiText("✏️ Fill in all the letters!","✏️ ぜんぶ 入れてね！")
+    : q.type==="arrange_letters"
+    ? uiText("✏️ Put all the letters in order first!",
+             "✏️ ぜんぶ ならべてね！")
+    : uiText("✏️ Type your answer first!","✏️ こたえを 入れてね！");
+  el.classList.remove("hidden");
+  shakeEl(el);
+  beep(220,.18,"triangle");
+  if(q.type==="fill_letters"){
+    const empty=[...document.querySelectorAll("#qStage input.ch")]
+      .filter(b=>!b.value);
+    empty.forEach(b=>{b.classList.add("invalid"); shakeEl(b);});
+    if(empty[0]) empty[0].focus();
+  }else{
+    const input=$("answerInput");
+    input.classList.add("invalid"); shakeEl(input); input.focus();
+  }
+}
+$("dontKnowBtn").onclick=()=>{
+  if(!game||game.locked||game.done) return;
+  /* Counts exactly like a wrong answer (heart, streak, no XP):
+     finishQuestion shows the correct answer and the NEXT button. */
+  game.dontKnow=true;
+  game.lastPoints=0;
+  hideEmptyAnswerMsg();
+  finishQuestion(false,uiText("🤷 I don't know — the answer is:",
+                              "🤷 わからない — こたえは これだよ："));
+};
 function checkAnswer(){
   if(!game||game.locked||game.done) return;
-  if(game.pictureReady===false) return;
+  if(game.pictureReady===false){showEmptyAnswerMsg("picture");return;}
   const jpInputs=[$("answerInput"),
     ...document.querySelectorAll("#qStage input.ch")]
     .filter(i=>hasJapanese(i.value));
@@ -6539,11 +6615,16 @@ function checkAnswer(){
     return; 
   }
   const ans=studentAnswer();
-  if(ans===null){
-    const input=$("answerInput");
-    input.classList.remove("shake"); void input.offsetWidth; input.classList.add("shake");
-    input.focus(); return;
+  if(ans===null){showEmptyAnswerMsg();return;}
+  /* Arrange letters: fewer letters than the word is incomplete,
+     not a wrong answer yet. */
+  if(currentQ().type==="arrange_letters"&&
+     norm(ans).replace(/ /g,"").length<
+       norm(expectedAnswer()).replace(/ /g,"").length){
+    showEmptyAnswerMsg(); return;
   }
+  hideEmptyAnswerMsg();
+  $("answerInput").classList.remove("invalid");
   if(isCorrect(ans)){
     const q=currentQ();
     let base=game.hintUsed?60:100;
@@ -6566,6 +6647,8 @@ $("answerInput").addEventListener("keydown",e=>{
 /* Arrange letters: typing and Backspace in the input free/take the
    matching tiles; Backspace also works when focus is on a tile. */
 $("answerInput").addEventListener("input",()=>{
+  hideEmptyAnswerMsg();
+  $("answerInput").classList.remove("invalid");
   if(game&&game.arrangeSync&&!game.locked) game.arrangeSync();
 });
 document.addEventListener("keydown",e=>{
@@ -6589,6 +6672,9 @@ document.addEventListener("keydown",e=>{
 function finishQuestion(wasCorrect,headline){
   const q=currentQ();
   game.locked=true; stopQuestionTimer(); game.answered++;
+  hideEmptyAnswerMsg();
+  const yoursText=studentAnswer()||
+    (game.dontKnow?"(I don't know)":"(no answer)");
   const durationMs=Date.now()-game.questionStartedAt;
   let xpGain=0;
   if(wasCorrect){
@@ -6601,12 +6687,15 @@ function finishQuestion(wasCorrect,headline){
     game.streak=0;
     if(state.mode==="solo") game.hearts=Math.max(0,game.hearts-1);
     beep(200,.3,"triangle");
-    game.mistakes.push({q,yours:studentAnswer()||"(no answer)",expected:expectedAnswer()});
+    game.mistakes.push({q,yours:yoursText,expected:expectedAnswer()});
   }
-  game.results.push({q,correct:wasCorrect,yours:studentAnswer()||"(no answer)",
+  game.results.push({q,correct:wasCorrect,yours:yoursText,
     expected:expectedAnswer(),durationMs,points:wasCorrect?(game.lastPoints||0):0});
   renderQMeta();
-  $("answerInput").disabled=true; $("checkBtn").disabled=true; $("hintBtn").disabled=true;
+  $("answerInput").disabled=true; $("checkBtn").disabled=true;
+  $("checkTilesBtn").disabled=true; $("hintBtn").disabled=true;
+  $("clearTilesBtn").disabled=true;
+  $("dontKnowBtn").disabled=true;
   document.querySelectorAll("#qStage input.ch").forEach(i=>i.disabled=true);
   const last=game.idx>=game.questions.length-1||(state.mode==="solo"&&game.hearts<=0);
   let finishMs=null;
@@ -6620,7 +6709,7 @@ function finishQuestion(wasCorrect,headline){
   
 
   saveMyAnswer(buildAnswerRecord(q,wasCorrect,
-    studentAnswer()||"(no answer)",durationMs,
+    yoursText,durationMs,
     wasCorrect?(game.lastPoints||0):0),finishMs);
   const isDictation=q.type==="dictation";
   const showAnswer=isDictation||state.mode==="solo"
@@ -6633,7 +6722,7 @@ function finishQuestion(wasCorrect,headline){
 
 
     const full=q.sentenceFull||fullSentence(q.prompt,expectedAnswer());
-    const yours=studentAnswer()||"(no answer)";
+    const yours=yoursText;
     html+='<div class="correctword">'+(wasCorrect?"✅ ":"")+
       '<span data-no-i18n>'+esc(full)+"</span>"+
       '<button class="listenbtn" id="listenCorrectBtn">🔊 Listen</button></div>';
