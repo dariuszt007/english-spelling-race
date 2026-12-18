@@ -2697,6 +2697,22 @@ async function syncOwnSetsOnce(){
       jobs.push(removeMirrorDoc(pubRef,mirrorId,myTeacherId,set));
     }
   }
+  /* Orphan mirrors: a public mirror whose set no longer exists on
+     this account (deleted in an earlier session, so it is not in
+     lastSyncedSetIds) must still be emptied, or the deleted set
+     keeps showing in Study Alone / Quick Race. Only when the set
+     list and the mirror list are both loaded, so a half-loaded
+     login never empties mirrors of sets that do exist. */
+  if(setsLoaded&&publicMirrorListReady){
+    for(const mirrorId of knownPublicMirrorIds){
+      if(publicTombstoneIds.has(mirrorId)) continue;
+      const setId=mirrorId.slice(myTeacherId.length+2);
+      if(currentIds.has(setId)||READY_SET_IDS.has(setId)) continue;
+      jobs.push(removeMirrorDoc(doc(pubCol,mirrorId),mirrorId,
+        myTeacherId,{id:setId,name:"",words:[],category:"",
+          subgroup:"",createdAt:0}));
+    }
+  }
   for(const id of lastSyncedSetIds){
     if(currentIds.has(id)) continue;
     const mirrorId=myTeacherId+"__"+id;
@@ -2866,6 +2882,24 @@ async function seedReadySetsForTeacher(id){
       await syncOwnSetsToFirestore();
     }
     if(teacherId!==id||version>=READY_SETS_VERSION) return;
+    /* Ready-set content changed in code (version bump): refresh the
+       teacher's copies so removed words (e.g. taste adjectives in
+       Food) disappear from the panel and teacher-started races too,
+       not only from the student lists built from READY_SETS. */
+    const fresh=new Map(readySetCopies(id,Date.now())
+      .map(x=>[x.id,x]));
+    let refreshed=false;
+    ownSets=ownSets.map(set=>{
+      const f=fresh.get(set.id);
+      if(!f) return set;
+      refreshed=true;
+      return {...set,name:f.name,words:f.words,isPublic:true};
+    });
+    if(refreshed){
+      renderTeacherPanel(); buildSetup(); buildSolo();
+      await syncOwnSetsToFirestore();
+      if(teacherId!==id) return;
+    }
     await setDoc(profileRef,
       {readySetsVersion:READY_SETS_VERSION,updatedAt:Date.now()},
       {merge:true});
@@ -6929,7 +6963,7 @@ $("teacherLogoutBtn").onclick=async()=>{
 
 let panelScreen="sets"; 
 
-let setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:10,order:"sequential"};
+let setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:null,order:null};
 function showPanelScreen(name){
   panelScreen=name;
   if(name!=="questions") setGame.open=false;
@@ -7034,17 +7068,23 @@ function setMenuItems(s,msgId){
 
 
 
+/* The button shows only what is selected in the panel right now.
+   Nothing is pre-selected from the last game: before the user picks,
+   no type is framed, checked or named here. */
 function gameTypeButtonText(s){
-  const last=cleanLastGame(s&&s.lastGame);
   const arrow=setGame.open?"▲":"▼";
-  if(!last) return "🎯 Game type: Not selected "+arrow;
-  const label=typesLabel(last.types);
-  const sentenceText=last.sentenceMode==="tense"&&last.tenses.length
-    ? " • "+(last.tenses.length>1&&!last.tenses.includes("mixed_tenses")
-        ? last.tenses.length+" tenses" : tensesLabel(last.tenses))
-    : last.sentenceMode==="form"&&last.forms.length
-      ? " • "+(last.forms.length>1
-          ? last.forms.length+" form" : formsLabel(last.forms))
+  const types=s&&setGame.open&&setGame.selectedSets.includes("own:"+s.id)
+    ? cleanSelectedTypes(setGame.selectedTypes) : [];
+  if(!types.length) return "🎯 Game type: Not selected "+arrow;
+  const label=typesLabel(types);
+  const tenses=cleanSelectedTenses(setGame.selectedTenses);
+  const forms=cleanSelectedForms(setGame.selectedForms);
+  const sentenceText=setGame.sentenceMode==="tense"&&tenses.length
+    ? " • "+(tenses.length>1&&!tenses.includes("mixed_tenses")
+        ? tenses.length+" tenses" : tensesLabel(tenses))
+    : setGame.sentenceMode==="form"&&forms.length
+      ? " • "+(forms.length>1
+          ? forms.length+" form" : formsLabel(forms))
       : "";
   return "🎯 Game type: "+label+sentenceText+" "+arrow;
 }
@@ -7124,7 +7164,8 @@ function renderSetGamePanel(){
       ? impossibleChoiceReason(setGame,draftWords,true) : "";
     const startBtn=$("setGameStartBtn"), hint=$("setGameHint");
     if(startBtn) startBtn.disabled=
-      !(types.length&&hasWords&&setGame.count&&!sentenceErr&&!blocker);
+      !(types.length&&hasWords&&setGame.count&&cleanOrder(setGame.order)
+        &&!sentenceErr&&!blocker);
     if(hint) hint.textContent=!hasWords
       ? "Add JP — EN words to the set first, then choose a game type."
       : !types.length
@@ -7133,6 +7174,8 @@ function renderSetGamePanel(){
         : blocker ? "⚠️ "+blocker
         : !setGame.count
           ? "Choose the number of questions to unlock START."
+        : !cleanOrder(setGame.order)
+          ? "Choose the word order to unlock START."
         : needsTense
           ? "START will show the sentence preview ("+
             sentenceSummaryText(setGame).replace(" • sentences: ","")+
@@ -7143,11 +7186,14 @@ function renderSetGamePanel(){
     const typeBtn=$("setGameTypeBtn");
     if(typeBtn) typeBtn.textContent=gameTypeButtonText(s);
   };
+  /* No persistSetGameChoice() here: saving re-renders the teacher
+     panel, which rebuilds this panel, whose pickers fire onChange
+     again — an endless loop. The choice is remembered at START. */
   const refreshSetCount=()=>buildCountPicker("setCountOpts",setGame,
     {getWords:()=>draftWords.slice(),rebuild:renderSetGamePanel,
-     onChange:()=>{persistSetGameChoice();updateSetGameStart();}});
+     onChange:()=>{updateSetGameStart();}});
   const onChoice=()=>{
-    refreshSetCount(); persistSetGameChoice(); updateSetGameStart();
+    refreshSetCount(); updateSetGameStart();
   };
   panel.querySelectorAll("[data-game-mode]").forEach(b=>{
     b.onclick=()=>{setGame.mode=b.dataset.gameMode;renderSetGamePanel();};
@@ -7167,15 +7213,13 @@ function renderSetGamePanel(){
 function openSetGamePanel(mode){
   const s=editingSetId?ownSets.find(x=>x.id===editingSetId):null;
   if(!s) return;
-  const last=cleanLastGame(s.lastGame);
+  /* Start with nothing selected, like Study Alone / Quick Race /
+     Race / teacher test: no framed or checked type, tense, form,
+     question count or order until the user picks one. */
   setGame={open:true,mode:mode==="race"?"race":"learn",
     selectedSets:["own:"+s.id],
-    selectedTypes:last?cleanSelectedTypes(last.types):[],
-    selectedTenses:last?cleanSelectedTenses(last.tenses):[],
-    selectedForms:last?cleanSelectedForms(last.forms):[],
-    sentenceMode:last?last.sentenceMode:null,
-    count:last?last.count:10,
-    order:last?last.order:"sequential"};
+    selectedTypes:[],selectedTenses:[],selectedForms:[],
+    sentenceMode:null,count:null,order:null};
   renderSetHeader();
   const panel=$("setGamePanel");
   if(panel) panel.scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -7200,6 +7244,10 @@ function startSetGame(){
   }
   if(!setGame.count){
     msg("setGameMsg","⚠️ Choose the number of questions to unlock START.","err");
+    return;
+  }
+  if(!cleanOrder(setGame.order)){
+    msg("setGameMsg","⚠️ Choose the word order to unlock START.","err");
     return;
   }
   autoSaveDraftSet();
@@ -8206,7 +8254,7 @@ function openSetEditor(id){
   const s=id?ownSets.find(x=>x.id===id):null;
   if(!s) return;
   editingSetId=s.id;
-  setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:10,order:"sequential"};
+  setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:null,order:null};
   $("setNameInput").value=s.name;
   draftWords=normalizeWordList(
     JSON.parse(JSON.stringify(s.words||[])),s.createdAt);
@@ -8340,7 +8388,7 @@ function cancelSetNameScreen(){
 }
 function closeSetEditor(){
   editingSetId=null; draftWords=[];
-  setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:10,order:"sequential"};
+  setGame={open:false,mode:"learn",selectedSets:[],selectedTypes:[],selectedTenses:[],selectedForms:[],sentenceMode:null,count:null,order:null};
   editingWordIndex=-1; wordSearch="";
   selectionMode=false; selectedWordIds.clear();
   expandedMediaId=null; armedDeleteId=null; armedBulkDelete=false;
