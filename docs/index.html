@@ -63,6 +63,14 @@
     font-weight:800;font-size:15px;white-space:nowrap}
   .chip b{color:var(--blue)}
   .chip.timer.low{background:#ffe3e3;border-color:#ffb3b3;color:#8c1d18}
+  .pickchips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
+  .pickchips:empty{display:none}
+  .pickchip{border:2px solid var(--line);background:#fff;color:var(--ink);
+    font-family:inherit;border-radius:999px;padding:8px 16px;min-height:42px;
+    font-size:15px;font-weight:800;cursor:pointer}
+  .pickchip:hover{border-color:var(--blue)}
+  .pickchip.sel{background:var(--blue);border-color:var(--blue);color:#fff}
+  .pickchip:disabled{opacity:.45;cursor:not-allowed}
   
   .hero{position:relative;overflow:hidden;border-radius:26px;padding:34px 20px 26px;text-align:center;color:#fff;
     background:linear-gradient(135deg,#46178f,#6c2bd9 45%,#1e88e5);box-shadow:0 14px 34px rgba(70,23,143,.35)}
@@ -644,10 +652,9 @@
 </style>
 </head>
 <body>
-
-
 <div class="wrap">
 
+  
   
 
   
@@ -1000,8 +1007,10 @@
           <input class="txt" id="setNameInput" maxlength="60" placeholder="e.g. Verbs">
           <label class="f" for="setCategoryInput">Category (optional)</label>
           <input class="txt" id="setCategoryInput" maxlength="40" placeholder="e.g. 小学校">
+          <div class="pickchips" id="categoryChips"></div>
           <label class="f" for="setSubgroupInput">Subgroup (optional)</label>
           <input class="txt" id="setSubgroupInput" maxlength="40" placeholder="e.g. Introduce">
+          <div class="pickchips" id="subgroupChips"></div>
           <p class="hinttxt">Sets are grouped by category and subgroup, e.g. 小学校 / Introduce / Verbs. Leave the category empty for Teacher sets. A set holds only JP — EN words. You will choose the game type in the set with the button <b>🎯 Game type</b> or by clicking Race / Study.</p>
           <div id="setNameMsg"></div>
           <div class="btnrow">
@@ -2028,6 +2037,16 @@ const READY_SETS=[
 ];
 const READY_SET_IDS=new Set(READY_SETS.map(s=>s.id));
 const READY_SETS_VERSION=3;
+/* Ready sets (the 15 built-in sets) are always public and cannot be
+   deleted or edited — not even the teacher's seeded copies, which
+   keep the original ready id. To change one, duplicate it: the copy
+   is a normal teacher set. getPublicSets() always includes the
+   ready sets, independent of any publicSets mirror. */
+function isReadySet(set){return !!set&&READY_SET_IDS.has(set.id);}
+function editingReadySet(){
+  return editingSetId?ownSets.find(x=>x.id===editingSetId
+    &&READY_SET_IDS.has(x.id))||null:null;
+}
 
 
 
@@ -3204,6 +3223,17 @@ let lastSyncedWordIds = {};
    set (the copy is private, no mirror yet) fail with
    "Could not save the set in Firebase". */
 let knownPublicMirrorIds = new Set();
+/* Mirrors this session wrote or saw public. Public OFF must remove
+   the mirror even when the publicSets subscription has not (yet)
+   delivered it — gating removal on the subscription alone left a
+   stale isPublic=true mirror on the server while the toggle showed
+   OFF with a success message. publicMirrorListReady is true only
+   after the subscription delivered a snapshot for the current
+   teacher; until then the mirror list is unreliable and removal is
+   attempted for every private set (removeMirrorDoc tolerates a
+   mirror that does not exist). */
+let everPublicMirrorIds = new Set();
+let publicMirrorListReady = false;
 let setsLoaded = false;
 /* Local edits counter: a teacher-sets snapshot that started loading
    before a local edit (e.g. flipping Public ON/OFF) must not replace
@@ -3955,7 +3985,7 @@ function setTopicKey(name){
   return topic;
 }
 function isMergeProtected(set){
-  if(!set||set.shared) return true;
+  if(!set||set.shared||READY_SET_IDS.has(set.id)) return true;
   if(cleanCategory(set.category)||cleanSubgroup(set.subgroup)) return true;
   const name=String(set.name||"");
   return MERGE_PROTECTED_PREFIXES.some(prefix=>name.startsWith(prefix));
@@ -4236,6 +4266,9 @@ function mockLoadAccount(id){
     .filter(set=>!set.shared)
     .map(set=>({...set,owner:id}));
   ownSets=[...shared,...own];
+  const haveIds=new Set(ownSets.map(x=>x.id));
+  ownSets=[...ownSets,...readySetCopies(id,Date.now())
+    .filter(x=>!haveIds.has(x.id))];
   
   const mergedMock=mergeDuplicateSets(ownSets);
   if(mergedMock.changed){
@@ -4281,26 +4314,51 @@ function rememberSyncedSets(sets,ownerId){
       syncedWordDocCache.set(set.id+"/"+w.id,JSON.stringify(w));
   }
 }
-async function deleteMirrorDoc(pubRef,mirrorId,ownerId,setId){
-  const {deleteDoc}=fb.fsFns;
+/* Remove a set from the public lists (Public OFF / set deleted).
+   The public query filters where isPublic==true, so flipping the
+   mirror to isPublic=false (keeping owner) is enough — but the
+   published Firestore rules only allow create/update when
+   request.resource.data.isPublic == true, so that update is denied
+   on the live project and the mirror must be deleted instead.
+   Delete is denied when the mirror does not exist (resource is
+   null) or its owner field is missing/wrong; in the last case the
+   mirror is first claimed by rewriting it with owner=teacherId and
+   isPublic=true (allowed by the rules), then deleted. Any real
+   failure throws, so the teacher sees an error instead of a false
+   "now private" confirmation. */
+async function removeMirrorDoc(pubRef,mirrorId,ownerId,set){
+  const {setDoc,deleteDoc,getDoc,getDocFromServer}=fb.fsFns;
+  const done=()=>{
+    knownPublicMirrorIds.delete(mirrorId);
+    everPublicMirrorIds.delete(mirrorId);
+    syncedMirrorCache.delete(mirrorId);
+  };
+  const denied=e=>e&&(e.code==="permission-denied"
+    ||e.code==="not-found");
+  try{
+    await setDoc(pubRef,{setId:set.id,owner:ownerId,isPublic:false,
+      updatedAt:Date.now()},{merge:true});
+    done(); return;
+  }catch(e){ if(!denied(e)) throw e; }
   try{
     await deleteDoc(pubRef);
-  }catch(e){
-    const code=e&&e.code;
-    if(code!=="permission-denied"&&code!=="not-found") throw e;
-    /* The rules deny deleting a mirror that no longer exists
-       (resource is null). If the public list no longer shows this
-       mirror, it is already gone — that is the wanted end state,
-       not an error. Wait briefly for the subscription to catch up,
-       then retry once before giving up. */
-    await new Promise(r=>setTimeout(r,700));
-    const stillListed=publicTeacherSets
-      .some(x=>x.owner===ownerId&&x.id===setId);
-    if(!stillListed){knownPublicMirrorIds.delete(mirrorId);return;}
-    await deleteDoc(pubRef);
+    done(); return;
+  }catch(e){ if(!denied(e)) throw e; }
+  /* Is a public mirror still there? The rules allow reading a
+     mirror only while isPublic==true, so a denied/missing read
+     means it is already gone or private — the wanted end state. */
+  let snap=null;
+  try{ snap=await (getDocFromServer||getDoc)(pubRef); }
+  catch(e){ snap=null; }
+  if(!snap||!snap.exists()||(snap.data()||{}).isPublic!==true){
+    done(); return;
   }
-  knownPublicMirrorIds.delete(mirrorId);
-  syncedMirrorCache.delete(mirrorId);
+  /* Public mirror exists but delete was denied: its owner field is
+     missing or wrong. Claim it, then delete it. */
+  await setDoc(pubRef,{...mirrorDocData(set,ownerId),
+    updatedAt:Date.now()});
+  await deleteDoc(pubRef);
+  done();
 }
 async function syncOwnSetsOnce(){
   const myTeacherId=teacherId;
@@ -4346,17 +4404,23 @@ async function syncOwnSetsOnce(){
       if(!knownPublicMirrorIds.has(mirrorId)
          ||syncedMirrorCache.get(mirrorId)!==json)
         jobs.push(setDoc(pubRef,{...data,updatedAt:Date.now()})
-          .then(()=>knownPublicMirrorIds.add(mirrorId)));
-    }else if(knownPublicMirrorIds.has(mirrorId)){
-      jobs.push(deleteMirrorDoc(pubRef,mirrorId,myTeacherId,set.id));
+          .then(()=>{knownPublicMirrorIds.add(mirrorId);
+            everPublicMirrorIds.add(mirrorId);}));
+    }else if(knownPublicMirrorIds.has(mirrorId)
+        ||everPublicMirrorIds.has(mirrorId)
+        ||!publicMirrorListReady){
+      jobs.push(removeMirrorDoc(pubRef,mirrorId,myTeacherId,set));
     }
   }
   for(const id of lastSyncedSetIds){
     if(currentIds.has(id)) continue;
     const mirrorId=myTeacherId+"__"+id;
-    if(knownPublicMirrorIds.has(mirrorId))
-      jobs.push(deleteMirrorDoc(doc(pubCol,mirrorId),mirrorId,
-        myTeacherId,id));
+    if(knownPublicMirrorIds.has(mirrorId)
+        ||everPublicMirrorIds.has(mirrorId)
+        ||!publicMirrorListReady)
+      jobs.push(removeMirrorDoc(doc(pubCol,mirrorId),mirrorId,
+        myTeacherId,{id,name:"",words:[],category:"",subgroup:"",
+          createdAt:0}));
     jobs.push((async()=>{
       const wordsCol=collection(fb.fs,"teachers",myTeacherId,
         "sets",id,"words");
@@ -4398,20 +4462,24 @@ function saveOwnSets(){
   ownSetsLocalVersion++;
   invalidatePublicSets();
   renderTeacherPanel(); buildSetup(); buildSolo();
-  if(isTestMode()){mockPersistSets();return;}
+  if(isTestMode()){mockPersistSets();return Promise.resolve(true);}
   if(!firebaseConfigured()){
-    msg("teacherMsg",FIREBASE_KEYS_MSG,"err");return;
+    msg("teacherMsg",FIREBASE_KEYS_MSG,"err");
+    return Promise.resolve(false);
   }
   const myTeacherId=teacherId;
-  syncOwnSetsToFirestore().then(()=>{
+  return syncOwnSetsToFirestore().then(()=>{
     const tm=$("teacherMsg");
     if(tm&&tm.textContent.includes("Could not save"))
       msg("teacherMsg","","ok");
+    return true;
   }).catch(e=>{
-    if(teacherId!==myTeacherId) return;
-    msg("teacherMsg","⚠️ Could not save the set in Firebase (Firestore). "+
-      "Check your internet and the Firestore rules for teachers/{teacherId}."+
-      (e&&e.code?" ("+e.code+")":""),"err");
+    if(teacherId===myTeacherId)
+      msg("teacherMsg","⚠️ Could not save the set in Firebase (Firestore). "+
+        "Check your internet and the Firestore rules for "+
+        "teachers/{teacherId} and publicSets."+
+        (e&&e.code?" ("+e.code+")":""),"err");
+    return false;
   });
 }
 let setsLoadSeq=0;
@@ -4478,6 +4546,9 @@ function subscribeTeacherSets(){
       seedReadySetsForTeacher(myTeacherId);
     }catch(e){}
   },()=>{
+    /* After logout / account switch this subscription is dead and
+       its permission error must not flash on screen. */
+    if(isTestMode()||teacherId!==myTeacherId) return;
     setsLoaded=true;
     msg("teacherMsg","⚠️ Could not load sets from Firebase (Firestore). "+
       "Check whether Firestore is enabled and has rules for teachers/{teacherId}.","err");
@@ -4498,7 +4569,8 @@ async function seedReadySetsForTeacher(id){
       ? Number(snap.data().readySetsVersion)||0 : 0;
     if(teacherId!==id) return;
     readySeedCheckedFor=id;
-    if(version>=READY_SETS_VERSION) return;
+    /* Ready sets are permanent: restore any that are missing (e.g.
+       deleted before this rule) at login, whatever the version. */
     const existing=new Set(ownSets.map(x=>x.id));
     const missing=readySetCopies(id,Date.now())
       .filter(x=>!existing.has(x.id));
@@ -4507,7 +4579,7 @@ async function seedReadySetsForTeacher(id){
       renderTeacherPanel(); buildSetup(); buildSolo();
       await syncOwnSetsToFirestore();
     }
-    if(teacherId!==id) return;
+    if(teacherId!==id||version>=READY_SETS_VERSION) return;
     await setDoc(profileRef,
       {readySetsVersion:READY_SETS_VERSION,updatedAt:Date.now()},
       {merge:true});
@@ -4640,6 +4712,8 @@ function publicSetByKey(setKey){
 function subscribePublicSets(){
   if(isTestMode()||!fb.fs||!fb.uid) return;
   if(fb.publicUnsub){try{fb.publicUnsub();}catch(e){} fb.publicUnsub=null;}
+  publicMirrorListReady=false;
+  const myTeacherId=teacherId;
   const {collection,onSnapshot,query,where}=fb.fsFns;
   /* Firestore rules allow reading only isPublic==true documents, so
      the query itself must carry that filter — an unfiltered listen
@@ -4648,9 +4722,11 @@ function subscribePublicSets(){
   fb.publicUnsub=onSnapshot(
     query(collection(fb.fs,"publicSets"),where("isPublic","==",true)),
     snap=>{
-    if(isTestMode()) return;
+    if(isTestMode()||teacherId!==myTeacherId) return;
     knownPublicMirrorIds=new Set(snap.docs.map(d=>d.id)
-      .filter(id=>teacherId&&id.startsWith(teacherId+"__")));
+      .filter(id=>myTeacherId&&id.startsWith(myTeacherId+"__")));
+    for(const id of knownPublicMirrorIds) everPublicMirrorIds.add(id);
+    publicMirrorListReady=true;
     publicTeacherSets=snap.docs.map(d=>{
       const data=d.data()||{};
       return {id:String(data.setId||d.id),owner:data.owner||null,
@@ -4661,7 +4737,28 @@ function subscribePublicSets(){
     }).filter(x=>x.owner&&x.isPublic);
     invalidatePublicSets();
     buildSetup(); buildSolo();
-  },()=>{});
+    /* Self-heal: a public mirror for a set that is private (or
+       deleted) in My sets is stale — remove it now instead of
+       waiting for the next edit. */
+    if(myTeacherId&&setsLoaded){
+      const stale=[...knownPublicMirrorIds].some(mirrorId=>{
+        const setId=mirrorId.slice(myTeacherId.length+2);
+        const s=ownSets.find(x=>x.id===setId);
+        return !s||!s.isPublic||!s.words.length;
+      });
+      if(stale) syncOwnSetsToFirestore().catch(e=>{
+        if(teacherId===myTeacherId)
+          msg("teacherMsg","⚠️ Could not remove a public set from "+
+            "Firebase (Firestore publicSets). Check your internet "+
+            "and the Firestore rules."+
+            (e&&e.code?" ("+e.code+")":""),"err");
+      });
+    }
+  },()=>{
+    /* Subscription failed (e.g. auth changed): the mirror list is
+       unreliable, so Public OFF attempts removal unconditionally. */
+    if(teacherId===myTeacherId) publicMirrorListReady=false;
+  });
 }
 function setLabel(setKey){
   if(!setKey) return "not selected";
@@ -6195,6 +6292,8 @@ function applyAuthUser(user){
   if(isTestMode()) return; 
   teacherId=teacherIdFromUser(user);
   setsLoaded=false;
+  knownPublicMirrorIds=new Set(); everPublicMirrorIds=new Set();
+  publicMirrorListReady=false; readySeedCheckedFor=null;
   syncedSetDocCache=new Map(); syncedWordDocCache=new Map();
   syncedMirrorCache=new Map();
   if(!teacherId){
@@ -7437,23 +7536,23 @@ function missingPattern(word,hiddenLetters){
     if(ch===" "){box.insertAdjacentHTML("beforeend",'<span class="ch space"></span>');return;}
     if(hidden.has(i)){
       const inp=document.createElement("input");
-      ie.g.className="ch"; ie.g.maxLength=1; ie.g.dataset.letter=ch.toLowerCase();
-      ie.g.setAttribute("autocomplete","off"); ie.g.setAttribute("autocapitalize","off");
-      ie.g.setAttribute("autocorrect","off");
-      ie.g.setAttribute("spellcheck","false"); ie.g.lang="en";
+      inp.className="ch"; inp.maxLength=1; inp.dataset.letter=ch.toLowerCase();
+      inp.setAttribute("autocomplete","off"); inp.setAttribute("autocapitalize","off");
+      inp.setAttribute("autocorrect","off");
+      inp.setAttribute("spellcheck","false"); inp.lang="en";
       useEnglishOnlyInput(inp,{hintId:"answerKbHint",allowRe:/[A-Za-z]/,
         invalidMsg:"Type an English letter.",
         onJapanese:noteJapaneseInGame,onValidInput:noteValidInGame});
-      ie.g.addEventListener("input",()=>{
-        ie.g.value=ie.g.value.replace(/[^a-zA-Z]/g,"").toLowerCase();
-        if(ie.g.value){
+      inp.addEventListener("input",()=>{
+        inp.value=inp.value.replace(/[^a-zA-Z]/g,"").toLowerCase();
+        if(inp.value){
           const boxes=[...box.querySelectorAll("input.ch")];
           const next=boxes[boxes.indexOf(inp)+1];
           if(next) next.focus();
         }
       });
-      ie.g.addEventListener("keydown",e=>{
-        if(e.key==="Backspace"&&!ie.g.value){
+      inp.addEventListener("keydown",e=>{
+        if(e.key==="Backspace"&&!inp.value){
           const boxes=[...box.querySelectorAll("input.ch")];
           const prev=boxes[boxes.indexOf(inp)-1];
           if(prev){prev.focus();prev.value="";}
@@ -8363,6 +8462,12 @@ $("teacherLogoutBtn").onclick=async()=>{
   }
   try{
     await initFirebase();
+    /* Unsubscribe before signing out, so the teacher-sets listener
+       does not flash a Firestore permission error on logout. */
+    if(fb.setsUnsub){try{fb.setsUnsub();}catch(e){} fb.setsUnsub=null;}
+    for(const unsub of fb.profileUnsubs){try{unsub();}catch(e){}}
+    fb.profileUnsubs=[];
+    teacherId=null; ownSets=[]; setsLoaded=false;
     await fb.authFns.signOut(fb.auth);
     const cred=await fb.authFns.signInAnonymously(fb.auth);
     applyAuthUser(cred.user);
@@ -8449,6 +8554,11 @@ function duplicateSet(s,msgId){
 
 
 function deleteSet(s,btn){
+  if(isReadySet(s)){
+    msg("teacherMsg","公式 Ready sets are always public and cannot "+
+      "be deleted. Duplicate the set to make your own copy.","err");
+    return false;
+  }
   if(btn.dataset.arm!=="1"){
     btn.dataset.arm="1"; btn.textContent="⚠️ Are you sure you want to delete?";
     setTimeout(()=>{btn.dataset.arm="";btn.textContent="🗑️ Delete";},4000);
@@ -8463,9 +8573,12 @@ function deleteSet(s,btn){
   return true;
 }
 function setMenuItems(s,msgId){
-  return [
-    {label:"📋 Duplicate",onClick:()=>duplicateSet(s,msgId)},
-    {label:"🗑️ Delete",danger:true,onClick:btn=>deleteSet(s,btn)}];
+  const items=[
+    {label:"📋 Duplicate",onClick:()=>duplicateSet(s,msgId)}];
+  if(!isReadySet(s))
+    items.push({label:"🗑️ Delete",danger:true,
+      onClick:btn=>deleteSet(s,btn)});
+  return items;
 }
 
 
@@ -8705,8 +8818,15 @@ function renderSetHeader(){
     meta.push("Category: "+setCategoryLabel(s));
   if(setSubgroup(s)) meta.push("Subgroup: "+setSubgroup(s));
   if(s.shared) meta.push("shared by all accounts");
+  if(isReadySet(s)) meta.push("公式 Ready — always public, "+
+    "words cannot be edited (duplicate to make your own copy)");
   meta.push("Public (Quick Race / Race / Study Alone): "
     +((READY_SET_IDS.has(s.id)||s.isPublic)?"ON":"OFF"));
+  const lockedReady=isReadySet(s);
+  for(const id of ["setEditNameBtn","setImportBtn","quickBar",
+      "addWordBtn","selectAllBtn"]){
+    const el=$(id); if(el) el.classList.toggle("hidden",lockedReady);
+  }
   $("setMetaGray").textContent=meta.join(" • ");
   const typeBtn=$("setGameTypeBtn");
   if(typeBtn){
@@ -8790,7 +8910,8 @@ function renderTeacherPanel(){
       const card=document.createElement("div"); card.className="setcard";
       const main=document.createElement("div"); main.className="main";
       main.innerHTML='<div class="nm">'+(s.shared?"👥 ":"📚 ")+esc(s.name)+
-        '</div><div class="cnt">'+wordsLabel(s.words.length)+"</div>";
+        '</div><div class="cnt">'+wordsLabel(s.words.length)
+        +(READY_SET_IDS.has(s.id)?" • 公式 Ready":"")+"</div>";
       main.onclick=()=>openSetEditor(s.id);
       
 
@@ -8801,13 +8922,16 @@ function renderTeacherPanel(){
       const pubOn=isReady?true:!!s.isPublic;
       const toggle=document.createElement("div"); toggle.className="pubtoggle";
       const toggleLabel=document.createElement("span");
-      toggleLabel.className="lbl"; toggleLabel.textContent="Public";
+      toggleLabel.className="lbl";
+      toggleLabel.textContent=isReady?"Public 公式":"Public";
       const sw=document.createElement("button");
       sw.type="button"; sw.className="switch"+(pubOn?" on":"");
       sw.setAttribute("role","switch");
       sw.setAttribute("aria-checked",String(pubOn));
-      const toggleText="Public (Quick Race / Race / Study Alone): "
-        +(pubOn?"ON":"OFF");
+      const toggleText=isReady
+        ? "公式 Ready set — always public (Quick Race / Race / Study Alone)"
+        : "Public (Quick Race / Race / Study Alone): "
+          +(pubOn?"ON":"OFF");
       sw.setAttribute("aria-label",toggleText);
       sw.title=toggleText;
       sw.disabled=isReady||!!s.shared;
@@ -8815,11 +8939,17 @@ function renderTeacherPanel(){
       state.className="state"; state.textContent=pubOn?"ON":"OFF";
       sw.onclick=()=>{
         s.isPublic=!s.isPublic;
-        saveOwnSets();
-        msg("teacherMsg",s.isPublic
-          ? "✅ This set is now public — it appears in Quick Race, Race and Study Alone."
-          : "🔒 This set is now private — it is hidden in Quick Race, Race and Study Alone, and stays in My sets.",
-          "ok");
+        const nowPublic=s.isPublic;
+        /* Confirm only after Firebase accepted the change (incl.
+           removing the publicSets mirror on OFF); a failed save
+           shows the error from saveOwnSets instead. */
+        saveOwnSets().then(ok=>{
+          if(!ok||s.isPublic!==nowPublic) return;
+          msg("teacherMsg",nowPublic
+            ? "✅ This set is now public — it appears in Quick Race, Race and Study Alone."
+            : "🔒 This set is now private — it is hidden in Quick Race, Race and Study Alone, and stays in My sets.",
+            "ok");
+        });
       };
       toggle.append(toggleLabel,sw,state);
       const open=document.createElement("button");
@@ -9025,15 +9155,16 @@ function renumberDraftWords(){
 
 
 function autoSaveDraftSet(){
-  renumberDraftWords();
   const saved=editingSetId?ownSets.find(x=>x.id===editingSetId):null;
-  if(!saved) return false;
+  if(!saved||isReadySet(saved)) return false;
+  renumberDraftWords();
   saved.owner=saved.shared?null:teacherId;
   saved.words=cloneData(draftWords);
   saveOwnSets();
   return true;
 }
 function moveDraftWord(from,to){
+  if(editingReadySet()) return;
   if(from===to||from<0||to<0||from>=draftWords.length
      ||to>=draftWords.length) return;
   const [moved]=draftWords.splice(from,1);
@@ -9125,6 +9256,7 @@ function focusNextRowInput(i,side){
 
 
 function saveInlineEdit(i,side,input,opts){
+  if(editingReadySet()) return;
   opts=opts||{};
   const w=draftWords[i];
   if(!w) return;
@@ -9210,10 +9342,12 @@ function renderBulkBar(){
 
 
 function mediaSubRow(w,i){
+  const locked=!!editingReadySet();
   const sub=document.createElement("div");
   sub.className="qsub";
   const label=document.createElement("span");
-  label.style.fontWeight="900"; label.textContent="🖼️ Change image";
+  label.style.fontWeight="900";
+  label.textContent=locked?"🖼️ Image":"🖼️ Change image";
   sub.appendChild(label);
   const preview=document.createElement("img");
   preview.className="imgpreview"+(isImgUrl(w.image)?"":" hidden");
@@ -9266,14 +9400,17 @@ function mediaSubRow(w,i){
     msg("editorMsg","✅ Saved image / hint / sentence.","ok");
   };
   for(const inp of [img,hint,sentence])
-    ie.g.addEventListener("keydown",e=>{
+    inp.addEventListener("keydown",e=>{
       if(e.key==="Enter"){e.preventDefault();save();}
     });
   const saveBtn=document.createElement("button");
   saveBtn.type="button"; saveBtn.className="smallbtn";
   saveBtn.textContent="✅ Save";
   saveBtn.onclick=save;
-  sub.append(img,hint,sentence,saveBtn);
+  if(locked){
+    img.disabled=true; hint.disabled=true; sentence.disabled=true;
+    sub.append(img,hint,sentence);
+  }else sub.append(img,hint,sentence,saveBtn);
   const iraParts=irasutoyaParts(w.irasutoya);
   if(iraParts){
     const link=document.createElement("a");
@@ -9284,7 +9421,7 @@ function mediaSubRow(w,i){
     link.title="irasutoya: "+w.irasutoya;
     sub.appendChild(link);
   }
-  if(w.image){
+  if(w.image&&!locked){
     const rm=document.createElement("button");
     rm.type="button"; rm.className="linkbtn";
     rm.textContent="Remove image";
@@ -9298,10 +9435,14 @@ function mediaSubRow(w,i){
   return sub;
 }
 function renderDraftWords(){
+  const lockedReady=!!editingReadySet();
+  if(lockedReady){selectionMode=false;selectedWordIds.clear();}
   renderSetHeader();
   renderBulkBar();
   renderNoImageFilter();
-  const box=$("wordRows"); box.innerHTML="";
+  const box=$("wordRows");
+  const keepScroll=box.getClientRects().length?window.scrollY:null;
+  box.innerHTML="";
   if(!draftWords.length){
     box.innerHTML='<p class="lead">No words. Type JP and EN '+
       'in the bar above and click “+ Add”.</p>';
@@ -9321,8 +9462,10 @@ function renderDraftWords(){
     handle.className="draghandle"; handle.textContent="≡";
     handle.title="Drag to change the order";
     handle.setAttribute("aria-label","Drag to change the order");
-    attachDragHandle(handle,row,i);
-    row.appendChild(handle);
+    if(!lockedReady){
+      attachDragHandle(handle,row,i);
+      row.appendChild(handle);
+    }
     const num=document.createElement("span");
     num.className="qnum"; num.textContent=(i+1)+".";
     row.appendChild(num);
@@ -9370,6 +9513,7 @@ function renderDraftWords(){
       input.addEventListener("blur",
         ()=>saveInlineEdit(i,side,input,{}));
       input.className="qinput";
+      input.readOnly=lockedReady;
       input.dataset.index=i;
       input.dataset.side=side;
       input.title=side==="left"?"Japanese meaning (hiragana)":"EN word";
@@ -9387,21 +9531,26 @@ function renderDraftWords(){
       : "Part of speech: "+posLabel(wordPos)+" — click to change in Edit details";
     posChip.setAttribute("aria-label",
       "Part of speech "+posLabel(wordPos)+", word "+(i+1)+". Edit details");
+    posChip.disabled=lockedReady;
     posChip.onclick=()=>loadWordIntoForm(i);
     row.appendChild(posChip);
     const media=document.createElement("button");
     media.type="button";
     media.className="iconbtn"+(w.image||w.hint||w.sentence?" has":"");
     media.textContent="🖼️";
-    media.title="Change image / hint / sentence";
+    media.title=lockedReady?"Image / hint / sentence"
+      :"Change image / hint / sentence";
     media.setAttribute("aria-label",
-      "Change image, hint and sentence, word "+(i+1));
+      (lockedReady?"Image, hint and sentence, word "
+        :"Change image, hint and sentence, word ")+(i+1));
     media.onclick=()=>{
       expandedMediaId=expandedMediaId===w.id?null:w.id;
       renderDraftWords();
     };
     row.appendChild(media);
-    if(armedDeleteId===w.id){
+    if(lockedReady){
+      /* Ready set: no word delete, no word menu. */
+    }else if(armedDeleteId===w.id){
       const confirm=document.createElement("button");
       confirm.type="button"; confirm.className="confirmdel";
       confirm.textContent="Are you sure you want to delete?";
@@ -9434,7 +9583,7 @@ function renderDraftWords(){
       };
       row.appendChild(del);
     }
-    row.appendChild(makeDotsMenu([
+    if(!lockedReady) row.appendChild(makeDotsMenu([
       {label:"📋 Duplicate",onClick:()=>{
         const copy=cloneData(draftWords[i]);
         copy.id=newWordId();
@@ -9449,6 +9598,8 @@ function renderDraftWords(){
     if(expandedMediaId===w.id) wrap.appendChild(mediaSubRow(w,i));
     box.appendChild(wrap);
   }
+  if(keepScroll!==null&&Math.abs(window.scrollY-keepScroll)>1)
+    window.scrollTo(0,keepScroll);
 }
 
 
@@ -9457,6 +9608,7 @@ function renderDraftWords(){
 
 
 function quickAddWord(){
+  if(editingReadySet()) return;
   const pl=$("quickJp").value.trim(), en=$("quickEn").value.trim();
   if(!pl||!en){
     msg("editorMsg","⚠️ Type the JP meaning and the EN word.","err");
@@ -9521,6 +9673,7 @@ function resetWordForm(){
   renderWordFields();
 }
 function loadWordIntoForm(i){
+  if(editingReadySet()) return;
   const w=draftWords[i];
   if(!w) return;
   editingWordIndex=i;
@@ -9612,13 +9765,87 @@ function openSetEditor(id){
   $("quickJp").value=""; $("quickEn").value="";
   resetWordForm();
   renderDraftWords();
-  msg("editorMsg","","ok");
+  msg("editorMsg",isReadySet(s)
+    ? "公式 Ready set — always public. Words cannot be edited or "+
+      "deleted here; use ⋯ → Duplicate to make your own copy."
+    : "","ok");
   showPanelScreen("questions");
   window.scrollTo({top:0});
 }
 
 
 
+/* Existing category / subgroup chips under the inputs: one tap fills
+   the field, typing a new one still works. Categories come from the
+   ready sets and the teacher's own sets; subgroups are filtered to
+   the category currently in the field. */
+function existingCategoryOptions(){
+  const byKey=new Map();
+  const add=(key,label)=>{
+    if(key&&key!=="teachers"&&label&&!byKey.has(key))
+      byKey.set(key,{key,label});
+  };
+  for(const key of ["shogakko","chugakko","eiken","toefl"])
+    add(key,CATEGORY_LABELS[key]);
+  add(categoryKeyOf("先生"),"先生");
+  for(const def of READY_SETS)
+    add(readyCategory(def.id),CATEGORY_LABELS[readyCategory(def.id)]);
+  for(const set of ownSets||[]){
+    if(READY_SET_IDS.has(set.id)){
+      add(setCategoryKey(set),setCategoryLabel(set));continue;
+    }
+    const label=cleanCategory(set.category);
+    if(label) add(categoryKeyOf(label),canonicalCategory(label));
+  }
+  const order={shogakko:0,chugakko:1,eiken:2,toefl:3,"custom:先生":4};
+  return [...byKey.values()].sort((a,b)=>
+    ((order[a.key]!=null?order[a.key]:50)
+     -(order[b.key]!=null?order[b.key]:50))
+    ||a.label.localeCompare(b.label,"ja"));
+}
+function existingSubgroupsFor(categoryValue){
+  const key=categoryKeyOf(categoryValue), seen=new Map();
+  for(const set of ownSets||[]){
+    if(setCategoryKey(set)!==key) continue;
+    const sub=setSubgroup(set);
+    if(sub&&!seen.has(norm(sub))) seen.set(norm(sub),sub);
+  }
+  return [...seen.values()]
+    .sort((a,b)=>a.localeCompare(b,"ja"));
+}
+function renderPickChips(boxId,options,activeKey,disabled,onPick){
+  const box=$(boxId); if(!box) return;
+  box.innerHTML="";
+  for(const opt of options){
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="pickchip"+(opt.key===activeKey?" sel":"");
+    b.textContent=opt.label;
+    b.setAttribute("data-no-i18n","");
+    b.setAttribute("aria-pressed",opt.key===activeKey?"true":"false");
+    b.disabled=!!disabled;
+    b.onclick=()=>onPick(opt.label);
+    box.appendChild(b);
+  }
+}
+function renderCategoryChips(){
+  const cat=$("setCategoryInput");
+  renderPickChips("categoryChips",existingCategoryOptions(),
+    categoryKeyOf(cat.value),cat.disabled,label=>{
+      cat.value=label;
+      renderCategoryChips(); renderSubgroupChips();
+    });
+}
+function renderSubgroupChips(){
+  const cat=$("setCategoryInput"), sub=$("setSubgroupInput");
+  const options=existingSubgroupsFor(cat.value)
+    .map(name=>({key:norm(name),label:name}));
+  renderPickChips("subgroupChips",options,
+    norm(cleanSubgroup(sub.value)),sub.disabled,label=>{
+      sub.value=label;
+      renderSubgroupChips();
+    });
+}
 function fillSetNameFields(s){
   $("setNameInput").value=s?s.name:"";
   const locked=!!s&&(READY_SET_IDS.has(s.id)||s.shared);
@@ -9627,6 +9854,7 @@ function fillSetNameFields(s){
     ||setCategoryLabel(s)==="先生のセット" ? "" : setCategoryLabel(s) : "";
   sub.value=s?setSubgroup(s):"";
   cat.disabled=locked; sub.disabled=locked;
+  renderCategoryChips(); renderSubgroupChips();
 }
 function openNewSet(){
   editingSetId=null;
@@ -9669,6 +9897,11 @@ function saveSetFromEditor(){
   const name=$("setNameInput").value.trim().slice(0,60);
   if(!name){msg("setNameMsg","⚠️ Enter a set name.","err");return null;}
   let s=editingSetId?ownSets.find(x=>x.id===editingSetId):null;
+  if(isReadySet(s)){
+    msg("setNameMsg","公式 Ready sets cannot be renamed. "+
+      "Duplicate the set to make your own copy.","err");
+    return null;
+  }
   if(!s){
     s={id:newSetId(),owner:teacherId,shared:false,isPublic:false,
        category:"",subgroup:"",createdAt:Date.now(),words:[]};
@@ -9698,6 +9931,10 @@ $("saveSetBtn").onclick=()=>saveSetFromEditor();
 $("setNameInput").addEventListener("keydown",e=>{
   if(e.key==="Enter") saveSetFromEditor();
 });
+$("setCategoryInput").addEventListener("input",()=>{
+  renderCategoryChips(); renderSubgroupChips();
+});
+$("setSubgroupInput").addEventListener("input",renderSubgroupChips);
 $("setBackBtn").onclick=()=>{closeSetEditor();renderTeacherPanel();};
 $("setEditNameBtn").onclick=()=>openSetNameScreen();
 
