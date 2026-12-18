@@ -5440,8 +5440,9 @@ function renderParticipants(){
     btn.addEventListener("click",()=>removeParticipant(btn.dataset.removeId));
   });
 }
-/* Leaving: a visible ✕ Leave button in the room card (lobby) and in
-   the question card (racing, Study Alone, Quick Race). Clicking asks
+/* Leaving: one visible ✕ Leave button at a time — in the room card
+   in the lobby, in the question card once the race starts (and in
+   Study Alone / Quick Race); renderRace toggles them. Clicking asks
    for confirmation first. A student disappears from the participants
    list; the host ends the room for everyone with a message. */
 function askLeave(){
@@ -5986,7 +5987,7 @@ function renderRace(){
   $("roomCodeText").textContent=state.roomCode||"------";
   $("codeWrap").classList.toggle("hidden",status!=="lobby");
   renderQr();
-  const statusText=status==="lobby"?"Powaitslnia":status==="countdown"?"Starting soon…":
+  const statusText=status==="lobby"?"Lobby":status==="countdown"?"Starting soon…":
     status==="racing"?"Race in progress":status==="finished"?"Race finished":"";
   $("roomStats").innerHTML=
     '<span class="chip">👥 <b>'+n+" / "+(room.maxPlayers||MAX_PLAYERS)+"</b></span>"+
@@ -6014,7 +6015,7 @@ function renderRace(){
       ") — click START RACE to test the race in this tab. "+
       "The teacher will see the whole class’s results in the panel.","warn");
   else if(state.mode==="student"&&status==="lobby")
-    msg("raceMsg","⏳ Czekaj na start teacher…","ok");
+    msg("raceMsg","⏳ Wait for the teacher to start…","ok");
   else if(status==="finished")
     msg("raceMsg",payload.hostLeft?"🏁 The teacher ended the race.":"🏁 The race has finished.","ok");
   else if(state.mode!=="teacher")
@@ -6040,11 +6041,18 @@ function renderRace(){
 
   const playing=state.mode==="student"||state.teacherPlaying||state.mode==="solo";
   $("qCard").classList.toggle("hidden",!playing);
+  /* Exactly one ✕ Leave on screen at a time: in the lobby it sits in
+     the room card (next to START RACE); once the race starts it moves
+     to the question card. A teacher who is not playing only has the
+     room card, Study Alone only the question card. */
+  const leaveOnQuestion=playing&&status!=="lobby";
+  $("leaveBtn").classList.toggle("hidden",leaveOnQuestion);
+  $("exitGameBtn").classList.toggle("hidden",!leaveOnQuestion);
   if(playing&&game){
     if(status==="lobby"){
       $("kbBanner").classList.add("hidden");
       $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
-      $("qTypeLabel").textContent="Powaitslnia";
+      $("qTypeLabel").textContent="Lobby";
       $("qPrompt").textContent="⏳ Wait for the start…";
       $("qStage").innerHTML='<div class="bigpic small">🚗</div>';
       $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
@@ -6077,7 +6085,7 @@ let countdownTick=null, countdownTicks=0, countdownDoneFor=0;
 function showCountdown(){
   $("kbBanner").classList.add("hidden");
   $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
-  $("qTypeLabel").textContent="Gotowi?";
+  $("qTypeLabel").textContent="Ready?";
   $("qPrompt").textContent="The race starts in…";
   $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
   $("hintBtn").classList.add("hidden");
