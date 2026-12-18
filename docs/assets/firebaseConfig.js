@@ -1,29 +1,13 @@
-// firebaseConfig.js — konfiguracja Firebase dla English Spelling Race.
-//
-// Wklej tu swoje klucze z Firebase Console:
-// Firebase Console → Project settings → General → Your apps → Web app
-// → SDK setup and configuration → firebaseConfig.
-//
-// Wersja na GitHub Pages (folder docs/) jest ZAWSZE produkcyjna:
-// tylko tryb FIREBASE, bez przełącznika TEST i bez kont testowych
-// (test / 1234 nie zadziała) — także przy pustych polach poniżej.
-// Puste pola na GitHub = tylko mały napis na dole strony dla
-// nauczyciela; po wklejeniu kluczy konta i zestawy działają
-// w Firebase. Tryb TEST do klikania działa tylko w wersji lokalnej
-// / Dashboardzie przy pustych polach.
-//
-// W projekcie Firebase włącz tylko:
-//   1. Authentication (Email/Password + Anonymous),
-//   2. Cloud Firestore,
-//   3. Realtime Database,
-// oraz wgraj reguły firestore.rules i database.rules.json
-// z tego folderu (assets/).
+// firebaseConfig.js — Firebase configuration for English Spelling Race.
+// Project: english-spelling-race (Firestore: asia-northeast2 Osaka,
+// Realtime Database: asia-southeast1 Singapore).
+// This is the public web configuration, not a password.
 window.ESR_FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyDj-t6lFKlMGLQ6_s11T9Ug6lRyA5SKcIM",
+  authDomain: "english-spelling-race.firebaseapp.com",
+  databaseURL: "https://english-spelling-race-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "english-spelling-race",
+  storageBucket: "english-spelling-race.firebasestorage.app",
+  messagingSenderId: "952201353935",
+  appId: "1:952201353935:web:d763dff7062240ee59b5ba"
 };
