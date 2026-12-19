@@ -1524,6 +1524,32 @@ let teacherId = null;
    "Checking saved login…" instead of flashing the login form, so a
    teacher who stayed logged in never looks logged out on refresh. */
 let authStateKnown = false;
+/* Last teacher ID, remembered on this device at the teacher's
+   request: after logging out, the ID field stays filled in and only
+   the PIN has to be typed again. Only the ID is stored - never the
+   PIN. The field stays editable, so another teacher can replace it.
+   Clearing the browser's site data forgets it. */
+const LAST_TEACHER_ID_KEY = "english-spelling-race:lastTeacherId";
+function rememberTeacherId(id){
+  try{ if(id) localStorage.setItem(LAST_TEACHER_ID_KEY,String(id)); }
+  catch(e){}
+}
+function recallTeacherId(){
+  try{ return localStorage.getItem(LAST_TEACHER_ID_KEY)||""; }
+  catch(e){ return ""; }
+}
+/* Fill the login form with the remembered ID; with focusPin, also
+   clear the PIN and put the cursor in the PIN field, ready to type. */
+function prefillTeacherLogin(focusPin){
+  const idInput=$("teacherIdInput"), pinInput=$("teacherPinInput");
+  if(!idInput||!pinInput) return;
+  const saved=recallTeacherId();
+  if(saved) idInput.value=saved;
+  if(focusPin&&idInput.value.trim()){
+    pinInput.value="";
+    pinInput.focus();
+  }
+}
 let editingSetId = null, draftWords = [], editingWordIndex = -1;
 let raceEvents = [], prevPlayers = {}, lastAnswerAt = {}, statsSavedFor = "";
 
@@ -2786,9 +2812,7 @@ function saveOwnSets(){
     return true;
   }).catch(e=>{
     if(teacherId===myTeacherId)
-      msg("teacherMsg","⚠️ Could not save the set in Firebase (Firestore). "+
-        "Check your internet and the Firestore rules for "+
-        "teachers/{teacherId} and publicSets."+
+      msg("teacherMsg","⚠️ Could not save the set."+
         (e&&e.code?" ("+e.code+")":""),"err");
     return false;
   });
@@ -2861,8 +2885,7 @@ function subscribeTeacherSets(){
        its permission error must not flash on screen. */
     if(isTestMode()||teacherId!==myTeacherId) return;
     setsLoaded=true;
-    msg("teacherMsg","⚠️ Could not load sets from Firebase (Firestore). "+
-      "Check whether Firestore is enabled and has rules for teachers/{teacherId}.","err");
+    msg("teacherMsg","⚠️ Could not load sets.","err");
     renderTeacherPanel();
   });
 }
@@ -3082,9 +3105,7 @@ function subscribePublicSets(){
       });
       if(stale) syncOwnSetsToFirestore().catch(e=>{
         if(teacherId===myTeacherId)
-          msg("teacherMsg","⚠️ Could not remove a public set from "+
-            "Firebase (Firestore publicSets). Check your internet "+
-            "and the Firestore rules."+
+          msg("teacherMsg","⚠️ Could not remove the public set."+
             (e&&e.code?" ("+e.code+")":""),"err");
       });
     }
@@ -4782,6 +4803,7 @@ function applyAuthUser(user){
   fb.uid=user?user.uid:null;
   if(isTestMode()) return; 
   teacherId=teacherIdFromUser(user);
+  if(teacherId) rememberTeacherId(teacherId);
   setsLoaded=false;
   publicTeacherSets=[];
   knownPublicMirrorIds=new Set(); everPublicMirrorIds=new Set();
@@ -4799,6 +4821,9 @@ function applyAuthUser(user){
   if(teacherId) subscribeTeacherSets();
   renderTeacherPanel(); buildSetup(); buildSolo(); renderHomeXp();
   renderJoinIdentity();
+  if(!teacherId) prefillTeacherLogin(
+    !$("viewTeacher").classList.contains("hidden")&&
+    !$("loginBox").classList.contains("hidden"));
 }
 async function initFirebase(){
   if(isTestMode()) throw new Error("test-mode");
@@ -7116,10 +7141,10 @@ $("statsClearBtn").onclick=async()=>{
       const snap=await getDocs(collection(fb.fs,col,profileId,"stats"));
       await Promise.all(snap.docs.map(d=>deleteDoc(doc(fb.fs,col,profileId,"stats",d.id))));
     }
-    msg("teacherMsg","🗑️ Wyczyszczono statistics w Firebase.","ok");
+    msg("teacherMsg","🗑️ Statistics cleared.","ok");
   }catch(e){
     statsCache=entries; renderStats();
-    msg("teacherMsg","⚠️ Could not clear statistics in Firebase.","err");
+    msg("teacherMsg","⚠️ Could not clear statistics.","err");
   }
 };
 
@@ -7198,13 +7223,14 @@ async function teacherAuth(create){
       }
       mockLoadAccount(id);
       $("teacherPinInput").value="";
-      msg("teacherMsg","✅ Logged in as "+id+" (TEST mode, data in memory).","ok");
+      msg("teacherMsg","✅ Logged in: "+id+" (TEST)","ok");
     }
+    rememberTeacherId(id);
     renderTeacherPanel(); buildSetup(); buildSolo(); renderHomeXp();
     return;
   }
   if(!firebaseConfigured()){msg("teacherMsg",FIREBASE_KEYS_MSG,"err");return;}
-  msg("teacherMsg","Connecting to Firebase…","ok");
+  msg("teacherMsg","Connecting…","ok");
   try{
     await initFirebase();
     const guestUid=fb.user&&fb.user.isAnonymous?fb.uid:null;
@@ -7221,10 +7247,11 @@ async function teacherAuth(create){
         {teacherId:id,pinLength:pin.length,updatedAt:Date.now()},{merge:true});
     }catch(e){}
     await migrateGuestData(guestUid);
+    rememberTeacherId(id);
     $("teacherPinInput").value="";
     msg("teacherMsg",create
-      ? "✅ Created teacher account “"+id+"” (PIN "+pin.length+"-digit) and logged in. Sets will be saved in Firebase. You will stay logged in on this device until you log out."
-      : "✅ Logged in as "+id+". Sets and statistics load from Firebase. You will stay logged in on this device until you log out.","ok");
+      ? "✅ Created teacher account: "+id
+      : "✅ Logged in: "+id,"ok");
     renderTeacherPanel(); buildSetup(); buildSolo();
   }catch(e){
     const code=(e&&e.code)||"";
@@ -7234,8 +7261,8 @@ async function teacherAuth(create){
          code==="auth/wrong-password"||code==="auth/invalid-login-credentials")
       ? "⚠️ Wrong ID or PIN. If you do not have an account yet, click “First time (create account)”."
       : (code==="auth/operation-not-allowed"||code==="auth/admin-restricted-operation")
-      ? "⚠️ In Firebase Authentication you need to enable Email/Password login (and Anonymous for students)."
-      : "⚠️ Could not connect to Firebase"+(code?" ("+code+")":"")+". Check your internet and try again.";
+      ? "⚠️ Email/Password login is not enabled."
+      : "⚠️ Could not log in"+(code?" ("+code+")":"")+". Check your internet and try again.";
     msg("teacherMsg",text,"err");
   }
 }
@@ -7256,6 +7283,9 @@ for(const [btnId,acctId,acctPin] of [["testLoginBtn","test","1234"],
 for(const id of ["teacherIdInput","teacherPinInput"])
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter")$("teacherLoginBtn").click();});
 $("teacherLogoutBtn").onclick=async()=>{
+  /* Remember who is logging out, so the ID field stays filled in
+     and only the PIN has to be typed to log back in. */
+  if(teacherId) rememberTeacherId(teacherId);
   closeSetEditor();
   for(const choice of [settings,solo,teacherTest])
     choice.selectedSets=choice.selectedSets.filter(k=>!String(k).startsWith("own:"));
@@ -7267,6 +7297,7 @@ $("teacherLogoutBtn").onclick=async()=>{
     msg("teacherMsg","Logged out. The test account and sets stay in memory "+
       "until the page is refreshed or test data is reset.","ok");
     renderTeacherPanel(); buildSetup(); buildSolo(); renderHomeXp();
+    prefillTeacherLogin(true);
     return;
   }
   try{
@@ -7280,11 +7311,13 @@ $("teacherLogoutBtn").onclick=async()=>{
     await fb.authFns.signOut(fb.auth);
     const cred=await fb.authFns.signInAnonymously(fb.auth);
     applyAuthUser(cred.user);
-    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase. You will stay logged out after refreshing the page.","ok");
+    msg("teacherMsg","✅ Logged out.","ok");
+    prefillTeacherLogin(true);
   }catch(e){
     teacherId=null; ownSets=[];
-    msg("teacherMsg","Logged out. Account, sets and statistics are saved in Firebase. You will stay logged out after refreshing the page.","ok");
+    msg("teacherMsg","✅ Logged out.","ok");
     renderTeacherPanel(); buildSetup(); buildSolo();
+    prefillTeacherLogin(true);
   }
 };
 
@@ -9753,8 +9786,10 @@ $("modeSolo").onclick=()=>{
 {const back=$("soloCatalogBackBtn");
  if(back) back.onclick=()=>{show("viewHome");renderHomeXp();};}
 function openTeacherPanel(){
-  
   renderTeacherPanel(); show("viewTeacher");
+  /* Last teacher ID already filled in - only the PIN is needed. */
+  if(!teacherId&&!$("loginBox").classList.contains("hidden"))
+    prefillTeacherLogin(true);
 }
 $("modePanelHome").onclick=openTeacherPanel;
 
