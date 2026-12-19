@@ -3001,13 +3001,13 @@ const READY_NAME_ALIASES={
   "ready-shogakko-school-things":"小学校 — 学校のもの Elementary — School Things",
   "ready-shogakko-family-friends":"小学校 — 家族と友だち Elementary — Family and Friends",
   "ready-shogakko-body":"小学校 — 体 Elementary — Body",
-  "ready-chugakko-verbs2":"中学校 — 動詞 2 Junior High — Verbs 2",
+  "ready-chugakko-verbs2":"中学校 — 動作の動詞 Junior High — Action Verbs",
   "ready-chugakko-daily-nouns":"中学校 — 日常の名詞 Junior High — Daily Nouns",
   "ready-chugakko-places-directions":"中学校 — 場所と方向 Junior High — Places and Directions",
-  "ready-eiken-5-2":"英検 5級 2 EIKEN Grade 5 (2)",
-  "ready-eiken-4-2":"英検 4級 2 EIKEN Grade 4 (2)",
-  "ready-eiken-3-2":"英検 3級 2 EIKEN Grade 3 (2)",
-  "ready-toefl-academic2":"TOEFL — 学術語彙 2 TOEFL — Academic Vocabulary 2",
+  "ready-eiken-5-2":"英検 5級 — 時間・食事・趣味 EIKEN Grade 5 — Time, Meals and Hobbies",
+  "ready-eiken-4-2":"英検 4級 — 教科と仕事 EIKEN Grade 4 — Subjects and Jobs",
+  "ready-eiken-3-2":"英検 3級 — 行動と性格 EIKEN Grade 3 — Actions and Character",
+  "ready-toefl-academic2":"TOEFL — 研究と分析 TOEFL — Research and Analysis",
   "ready-toefl-verbs-nouns":"TOEFL — 動詞・名詞 TOEFL — Verbs and Nouns",
   "ready-toefl-adj-adv":"TOEFL — 学術形容詞と副詞 TOEFL — Academic Adjectives and Adverbs"};
 function readyCategory(id){
