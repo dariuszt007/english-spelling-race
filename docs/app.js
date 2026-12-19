@@ -5965,8 +5965,7 @@ async function openQrModal(){
   $("qrModalPin").textContent=pin;
   modal.classList.remove("hidden");
   $("qrModalClose").focus();
-  const size=window.innerWidth>=700?480
-    :Math.min(320,window.innerWidth-40);
+  const size=320;
   const key=pin+"@"+size;
   if(qrModalFor===key) return;
   qrModalFor=key;

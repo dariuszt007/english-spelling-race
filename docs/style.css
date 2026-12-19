@@ -718,39 +718,69 @@
     #viewRace .optcard{padding:12px 6px;font-size:19px}
     #viewRace .roomcode{font-size:34px;padding:5px 12px}
   }
-  /* Lobby in the calmer Romaji Race style (approved swap of the good
-     parts of both lobbies): light card, pale chips, flat START, soft
-     Leave, a bigger frameless QR with its caption underneath, and a
-     clean one-line "Race PIN" header with no extra frames. Layout is
-     unchanged — PIN + QR side by side, chips in 1–2 rows, START /
-     Join / Leave visible without scrolling on phone and iPad. */
+  /* Lobby PIN + QR exactly as in Romaji Race (user request
+     2026-12-19): PIN and QR side by side in one centred row that
+     never wraps — portrait and landscape — the QR in a rounded
+     frame with its caption underneath, chips in 1–2 rows below,
+     START full width with Join + Leave in one row under it, all
+     visible without scrolling. ESR colours (flat green START,
+     soft Leave) stay. */
   #viewRace #roomCard{background:#fdfefe;border:1.5px solid #dcecf8;
-    box-shadow:0 6px 20px rgba(23,50,79,.08)}
+    box-shadow:0 6px 20px rgba(23,50,79,.08);padding:14px 16px}
   #viewRace .activetypes{border-width:1.5px;border-color:#dcecf8;
     background:rgba(255,255,255,.75)}
+  #roomCard .codeqr{display:flex;align-items:center;justify-content:center;
+    gap:16px;flex-wrap:nowrap}
+  #roomCard .codecol{flex:1 1 auto;min-width:0;max-width:520px}
   #roomCard .codelabel{font-size:16px;font-weight:700;letter-spacing:.01em;
-    color:var(--muted);margin-bottom:6px}
-  #roomCard .roomcode{background:#f4faff;border-width:2.5px;
-    border-color:#7db9ec;color:var(--ink)}
-  #roomCard #qrBox{width:196px;height:196px;border:none;border-radius:8px;
-    padding:0;background:#fff}
-  #roomCard #qrBox img,#roomCard #qrBox canvas{max-width:196px;max-height:196px}
+    color:var(--muted);margin-bottom:0}
+  #roomCard .codecol .roomcode{margin:4px 0;font-size:clamp(34px,7vw,56px);
+    font-weight:900;letter-spacing:.18em;text-align:center;background:#f2f9ff;
+    border:3px dashed var(--blue);border-radius:16px;padding:10px 6px;
+    color:var(--ink)}
+  #roomCard .qrcol{flex:none;text-align:center;gap:0}
+  #roomCard #qrBox{width:auto;height:auto;background:#fff;padding:6px;
+    border:2px solid var(--line);border-radius:12px;cursor:pointer;
+    line-height:0}
+  #roomCard #qrBox img,#roomCard #qrBox canvas{width:150px;height:150px;
+    max-width:150px;max-height:150px}
   #roomCard #qrBox:focus-visible{outline:3px solid #7db9ec;outline-offset:3px}
-  #roomCard .qrhint{font-size:14px;font-weight:700;color:var(--muted)}
+  #roomCard .qrhint{font-size:12px;font-weight:700;color:var(--muted);
+    margin-top:4px}
+  #viewRace #roomCard .statline{gap:6px;margin:8px 0 2px}
   #roomCard .chip{background:#eef6ff;border:1.5px solid #cfe3f5;
-    font-weight:700;padding:4px 13px}
+    font-weight:700;padding:4px 10px;font-size:13.5px}
   #roomCard .chip b{color:#1e88e5}
+  #viewRace #roomCard .btnrow{gap:8px;margin-top:10px;max-width:640px}
   #roomCard #startRaceBtn{background:#2fae5f;box-shadow:0 3px 0 #1e7a41;
-    padding:12px 20px}
-  #roomCard #joinAsPlayerBtn{padding:9px 12px}
-  #viewRace #roomCard .btnrow{gap:6px}
+    order:1;flex:1 1 100%;padding:13px 20px;font-size:21px}
+  #roomCard #joinAsPlayerBtn{order:2;flex:1 1 auto;white-space:nowrap;
+    padding:9px 12px}
+  #roomCard #leaveBtn{order:3;flex:0 0 auto;white-space:nowrap;
+    padding:9px 16px;font-size:16px}
   #roomCard #startRaceBtn:active{transform:translateY(2px);
     box-shadow:0 1px 0 #1e7a41}
   #roomCard .ghostbtn{border:1.5px solid #cfe3f5;font-weight:700}
   #roomCard .leavebtn{background:#fff!important;border-color:#f0b4b7!important;
     color:#c0353b!important}
-  @media (max-width:620px){
-    #roomCard #qrBox{width:152px;height:152px}
-    #roomCard #qrBox img,#roomCard #qrBox canvas{max-width:152px;max-height:152px}
-    #roomCard .chip{padding:3px 10px}
+  @media (max-width:560px){
+    #roomCard .codeqr{gap:10px}
+    #roomCard .codecol .roomcode{font-size:clamp(24px,8.2vw,34px);
+      letter-spacing:.1em;padding:8px 2px}
+    #roomCard #qrBox img,#roomCard #qrBox canvas{width:min(32vw,150px);
+      height:min(32vw,150px)}
+    #roomCard .chip{font-size:13px;padding:4px 9px}
+    #roomCard #joinAsPlayerBtn,#roomCard #leaveBtn{font-size:14.5px;
+      padding:8px 12px}
   }
+  /* Enlarged QR on tap, as in Romaji Race: dimmed backdrop, white
+     rounded card, big QR, PIN under it, ✕ button below. */
+  .qrmodal{background:rgba(20,40,70,.55);padding:20px;gap:0}
+  .qrmodal-card{background:#fff;border-radius:24px;padding:24px;
+    text-align:center;max-width:92vw}
+  .qrmodal .qrmodal-code{background:#fff;border-radius:0;padding:0}
+  .qrmodal-pin{font-size:34px;font-weight:800;letter-spacing:.15em;
+    text-indent:.15em;color:var(--ink);margin-top:12px}
+  .qrmodal-close{position:static;border:2px solid var(--line);
+    background:var(--card);color:var(--ink);border-radius:999px;
+    padding:8px 16px;font-size:15px;font-weight:700;margin-top:14px}

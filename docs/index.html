@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <title>English Spelling Race 🏁</title>
-<link rel="stylesheet" href="style.css?v=e1b62813">
+<link rel="stylesheet" href="style.css?v=525ecea2">
 </head>
 <body>
 
@@ -411,30 +411,30 @@
     </div>
     <div class="activetypes hidden" id="activeTypesBar"></div>
     <div class="card" id="roomCard">
-      <div class="roomhead">
-        <div id="codeWrap">
-          <div class="codelabel">Race PIN</div>
-          <div class="roomcode" id="roomCodeText">------</div>
-        </div>
-        <div class="qrwrap" id="qrWrap">
-          <button type="button" id="qrBox" aria-label="Tap to enlarge the QR code"></button>
-          <div class="qrhint">🔍 Tap to enlarge</div>
-        </div>
-        <div style="flex:1;min-width:220px">
-          <div class="statline" id="roomStats"></div>
-          <div id="raceMsg"></div>
-          <div class="btnrow" id="roomBtnRow" style="margin-top:8px">
-            <button class="bigbtn green hidden" id="startRaceBtn">▶ START RACE</button>
-            <button class="ghostbtn hidden" id="joinAsPlayerBtn" type="button">🏁 Join as a participant</button>
-            <button class="ghostbtn hidden" id="endRaceBtn">⏹️ End race</button>
-            <button class="bigbtn hidden" id="againRaceBtn">🔁 Play again</button>
-            <button class="ghostbtn leavebtn" id="leaveBtn" type="button">✕ Leave</button>
+      <div id="codeWrap">
+        <div class="codeqr">
+          <div class="codecol">
+            <div class="codelabel">Race PIN</div>
+            <div class="roomcode" id="roomCodeText">------</div>
           </div>
-          <div id="joinAsPlayerRow" class="hidden" style="display:flex;gap:8px;margin-top:10px">
-            <input id="teacherNickInput" class="txt" type="text" maxlength="12" value="先生" style="flex:1">
-            <button class="bigbtn" id="joinAsPlayerGoBtn" type="button">Join</button>
+          <div class="qrcol qrwrap" id="qrWrap">
+            <button type="button" id="qrBox" aria-label="Tap to enlarge the QR code"></button>
+            <div class="qrhint">🔍 Tap to enlarge</div>
           </div>
         </div>
+      </div>
+      <div class="statline" id="roomStats"></div>
+      <div id="raceMsg"></div>
+      <div class="btnrow" id="roomBtnRow">
+        <button class="bigbtn green hidden" id="startRaceBtn">▶ START RACE</button>
+        <button class="ghostbtn hidden" id="joinAsPlayerBtn" type="button">🏁 Join as a participant</button>
+        <button class="ghostbtn hidden" id="endRaceBtn">⏹️ End race</button>
+        <button class="bigbtn hidden" id="againRaceBtn">🔁 Play again</button>
+        <button class="ghostbtn leavebtn" id="leaveBtn" type="button">✕ Leave</button>
+      </div>
+      <div id="joinAsPlayerRow" class="hidden" style="display:flex;gap:8px;margin-top:10px">
+        <input id="teacherNickInput" class="txt" type="text" maxlength="12" value="先生" style="flex:1">
+        <button class="bigbtn" id="joinAsPlayerGoBtn" type="button">Join</button>
       </div>
     </div>
 
@@ -530,12 +530,14 @@
   </div>
 </div>
 <div class="qrmodal hidden" id="qrModal" role="dialog" aria-modal="true" aria-label="QR code">
-  <button type="button" class="qrmodal-close" id="qrModalClose">✕ Close</button>
-  <div class="qrmodal-code" id="qrModalCode"></div>
-  <div class="qrmodal-pin" id="qrModalPin"></div>
+  <div class="qrmodal-card">
+    <div class="qrmodal-code" id="qrModalCode"></div>
+    <div class="qrmodal-pin" id="qrModalPin"></div>
+    <button type="button" class="qrmodal-close" id="qrModalClose">✕</button>
+  </div>
 </div>
 <script src="assets/firebaseConfig.js"></script>
 <script src="data.js?v=5af6eda7"></script>
-<script src="app.js?v=daa906e3"></script>
+<script src="app.js?v=02b6e061"></script>
 </body>
 </html>
