@@ -30,7 +30,7 @@ const FIREBASE_KEYS_MSG = "⚠️ FIREBASE mode has no keys yet. Paste here "+
   "(fields apiKey, authDomain, databaseURL, projectId, storageBucket, "+
   "messagingSenderId, appId), upload the page to GitHub Pages and refresh.";
 
-/* Ready sets (the 15 built-in sets) are always public and cannot be
+/* Ready sets (the 26 built-in sets) are always public and cannot be
    deleted or edited — not even the teacher's seeded copies, which
    keep the original ready id. To change one, duplicate it: the copy
    is a normal teacher set. getPublicSets() always includes the
@@ -633,7 +633,9 @@ function verbFormForTense(w,tenseId){
 const UNCOUNTABLE_NOUNS=new Set(("milk rice bread cheese homework water "+
 "music money information furniture sugar salt tea coffee juice soup "+
 "chocolate meat beef pork salad fruit research knowledge evidence "+
-"advice progress equipment pollution agriculture employment").split(/\s+/));
+"advice progress equipment pollution agriculture employment hair paper "+
+"glue time science math history soccer tennis baseball awareness "+
+"behavior growth inside outside left right north south east west").split(/\s+/));
 function generalSentenceTemplate(w,pos){
   const word=baseEnglishWord(w.en);
   if(pos==="noun"){
@@ -938,10 +940,12 @@ const MASS_LIKE_NOUNS=new Set(("milk rice bread cheese homework water music "+
   "art football baseball tennis swimming running breakfast lunch dinner "+
   "school home love help work research knowledge evidence advice progress "+
   "equipment pollution agriculture employment health safety education "+
-  "technology information experience").split(/\s+/));
+  "technology information experience soccer hair paper glue time "+
+  "awareness behavior growth inside outside left right north south "+
+  "east west").split(/\s+/));
 const ALREADY_PLURAL_NOUNS=new Set(("children people men women teeth feet "+
   "mice geese clothes pants trousers scissors glasses jeans shorts "+
-  "pajamas pyjamas").split(/\s+/));
+  "pajamas pyjamas parents shoes").split(/\s+/));
 function pluralizeNounWord(word){
   if(IRREGULAR_PLURALS[word]) return IRREGULAR_PLURALS[word];
   if(word.length>3&&word.endsWith("man")&&word!=="human")
@@ -2994,6 +2998,17 @@ const READY_NAME_ALIASES={
   "ready-eiken-pre2":"EIKEN Pre-2 EIKEN Pre-2",
   "ready-eiken-2":"EIKEN Grade 2 EIKEN Grade 2",
   "ready-toefl-academic":"TOEFL — 学術単語 TOEFL — Academic Vocabulary",
+  "ready-shogakko-school-things":"小学校 — 学校のもの Elementary — School Things",
+  "ready-shogakko-family-friends":"小学校 — 家族と友だち Elementary — Family and Friends",
+  "ready-shogakko-body":"小学校 — 体 Elementary — Body",
+  "ready-chugakko-verbs2":"中学校 — 動詞 2 Junior High — Verbs 2",
+  "ready-chugakko-daily-nouns":"中学校 — 日常の名詞 Junior High — Daily Nouns",
+  "ready-chugakko-places-directions":"中学校 — 場所と方向 Junior High — Places and Directions",
+  "ready-eiken-5-2":"英検 5級 2 EIKEN Grade 5 (2)",
+  "ready-eiken-4-2":"英検 4級 2 EIKEN Grade 4 (2)",
+  "ready-eiken-3-2":"英検 3級 2 EIKEN Grade 3 (2)",
+  "ready-toefl-academic2":"TOEFL — 学術語彙 2 TOEFL — Academic Vocabulary 2",
+  "ready-toefl-verbs-nouns":"TOEFL — 動詞・名詞 TOEFL — Verbs and Nouns",
   "ready-toefl-adj-adv":"TOEFL — 学術形容詞と副詞 TOEFL — Academic Adjectives and Adverbs"};
 function readyCategory(id){
   if(String(id).startsWith("ready-shogakko")) return "shogakko";
@@ -3035,7 +3050,7 @@ function teacherPublicSets(){
 }
 /* PUBLIC SETS — the ONE shared list for Quick Race without login
    (Step 1), the normal Race with PIN (Step 1) and Study Alone.
-   It is always: the 15 ready sets + every teacher set whose
+   It is always: the 26 ready sets + every teacher set whose
    Public / 公開 toggle is ON. Private sets never appear here;
    they stay only in the owner's "My sets". Toggling Public ON/OFF
    in the set panel therefore adds/removes the set in all three
