@@ -30,7 +30,7 @@ const FIREBASE_KEYS_MSG = "⚠️ FIREBASE mode has no keys yet. Paste here "+
   "(fields apiKey, authDomain, databaseURL, projectId, storageBucket, "+
   "messagingSenderId, appId), upload the page to GitHub Pages and refresh.";
 
-/* Ready sets (the 26 built-in sets) are always public and cannot be
+/* Ready sets (the 33 built-in sets) are always public and cannot be
    deleted or edited — not even the teacher's seeded copies, which
    keep the original ready id. To change one, duplicate it: the copy
    is a normal teacher set. getPublicSets() always includes the
@@ -3009,7 +3009,14 @@ const READY_NAME_ALIASES={
   "ready-eiken-3-2":"英検 3級 — 行動と性格 EIKEN Grade 3 — Actions and Character",
   "ready-toefl-academic2":"TOEFL — 研究と分析 TOEFL — Research and Analysis",
   "ready-toefl-verbs-nouns":"TOEFL — 動詞・名詞 TOEFL — Verbs and Nouns",
-  "ready-toefl-adj-adv":"TOEFL — 学術形容詞と副詞 TOEFL — Academic Adjectives and Adverbs"};
+  "ready-toefl-adj-adv":"TOEFL — 学術形容詞と副詞 TOEFL — Academic Adjectives and Adverbs",
+  "ready-shogakko-clothes":"小学校 — 服 Elementary — Clothes",
+  "ready-chugakko-nature-weather":"中学校 — 自然と天気 Junior High — Nature and Weather",
+  "ready-eiken-pre2-health-lifestyle":"英検 準2級 — 健康と生活習慣 EIKEN Pre-2 — Health and Lifestyle",
+  "ready-eiken-pre2-travel-transport":"英検 準2級 — 旅行と交通 EIKEN Pre-2 — Travel and Transport",
+  "ready-eiken-2-economy-business":"英検 2級 — 経済とビジネス EIKEN Grade 2 — Economy and Business",
+  "ready-eiken-2-society-law":"英検 2級 — 社会と法律 EIKEN Grade 2 — Society and Law",
+  "ready-toefl-science-research":"TOEFL — 科学と研究 TOEFL — Science and Research"};
 function readyCategory(id){
   if(String(id).startsWith("ready-shogakko")) return "shogakko";
   if(String(id).startsWith("ready-chugakko")) return "chugakko";
@@ -3050,7 +3057,7 @@ function teacherPublicSets(){
 }
 /* PUBLIC SETS — the ONE shared list for Quick Race without login
    (Step 1), the normal Race with PIN (Step 1) and Study Alone.
-   It is always: the 26 ready sets + every teacher set whose
+   It is always: the 33 ready sets + every teacher set whose
    Public / 公開 toggle is ON. Private sets never appear here;
    they stay only in the owner's "My sets". Toggling Public ON/OFF
    in the set panel therefore adds/removes the set in all three
