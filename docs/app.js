@@ -5924,7 +5924,7 @@ async function renderQr(){
   if(await loadQrLib()){
     if(qrFor!==state.roomCode) return;
     box.innerHTML="";
-    new window.QRCode(box,{text:url,width:150,height:150,
+    new window.QRCode(box,{text:url,width:196,height:196,
       correctLevel:window.QRCode.CorrectLevel.M});
   }else{
     box.textContent=url;

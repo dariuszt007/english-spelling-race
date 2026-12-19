@@ -718,3 +718,39 @@
     #viewRace .optcard{padding:12px 6px;font-size:19px}
     #viewRace .roomcode{font-size:34px;padding:5px 12px}
   }
+  /* Lobby in the calmer Romaji Race style (approved swap of the good
+     parts of both lobbies): light card, pale chips, flat START, soft
+     Leave, a bigger frameless QR with its caption underneath, and a
+     clean one-line "Race PIN" header with no extra frames. Layout is
+     unchanged — PIN + QR side by side, chips in 1–2 rows, START /
+     Join / Leave visible without scrolling on phone and iPad. */
+  #viewRace #roomCard{background:#fdfefe;border:1.5px solid #dcecf8;
+    box-shadow:0 6px 20px rgba(23,50,79,.08)}
+  #viewRace .activetypes{border-width:1.5px;border-color:#dcecf8;
+    background:rgba(255,255,255,.75)}
+  #roomCard .codelabel{font-size:16px;font-weight:700;letter-spacing:.01em;
+    color:var(--muted);margin-bottom:6px}
+  #roomCard .roomcode{background:#f4faff;border-width:2.5px;
+    border-color:#7db9ec;color:var(--ink)}
+  #roomCard #qrBox{width:196px;height:196px;border:none;border-radius:8px;
+    padding:0;background:#fff}
+  #roomCard #qrBox img,#roomCard #qrBox canvas{max-width:196px;max-height:196px}
+  #roomCard #qrBox:focus-visible{outline:3px solid #7db9ec;outline-offset:3px}
+  #roomCard .qrhint{font-size:14px;font-weight:700;color:var(--muted)}
+  #roomCard .chip{background:#eef6ff;border:1.5px solid #cfe3f5;
+    font-weight:700;padding:4px 13px}
+  #roomCard .chip b{color:#1e88e5}
+  #roomCard #startRaceBtn{background:#2fae5f;box-shadow:0 3px 0 #1e7a41;
+    padding:12px 20px}
+  #roomCard #joinAsPlayerBtn{padding:9px 12px}
+  #viewRace #roomCard .btnrow{gap:6px}
+  #roomCard #startRaceBtn:active{transform:translateY(2px);
+    box-shadow:0 1px 0 #1e7a41}
+  #roomCard .ghostbtn{border:1.5px solid #cfe3f5;font-weight:700}
+  #roomCard .leavebtn{background:#fff!important;border-color:#f0b4b7!important;
+    color:#c0353b!important}
+  @media (max-width:620px){
+    #roomCard #qrBox{width:152px;height:152px}
+    #roomCard #qrBox img,#roomCard #qrBox canvas{max-width:152px;max-height:152px}
+    #roomCard .chip{padding:3px 10px}
+  }
