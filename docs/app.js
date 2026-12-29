@@ -1509,7 +1509,6 @@ const fb = {app:null, auth:null, db:null, fs:null, uid:null, user:null,
   publicUnsub:null, authReady:null};
 let xpCache = 0;
 let statsCache = [];
-let pinLengthChoice = 4;
 let lastSyncedSetIds = new Set();
 let lastSyncedWordIds = {};
 /* Ids of publicSets mirror documents known to exist (from the
@@ -1562,31 +1561,41 @@ let teacherId = null;
    "Checking saved login…" instead of flashing the login form, so a
    teacher who stayed logged in never looks logged out on refresh. */
 let authStateKnown = false;
-/* Last teacher ID, remembered on this device at the teacher's
-   request: after logging out, the ID field stays filled in and only
-   the PIN has to be typed again. Only the ID is stored - never the
-   PIN. The field stays editable, so another teacher can replace it.
-   Clearing the browser's site data forgets it. */
+/* Last teacher ID + PIN, remembered on this device by default,
+   like Romaji Arena's Remember PIN: saved when an account is
+   created, on login and on logout, so after logging out both
+   fields stay filled in. The fields stay editable, so another
+   teacher can replace them. Clearing the browser's site data
+   forgets them. */
 const LAST_TEACHER_ID_KEY = "english-spelling-race:lastTeacherId";
+const LAST_TEACHER_PIN_KEY = "english-spelling-race:lastTeacherPin";
 function rememberTeacherId(id){
   try{ if(id) localStorage.setItem(LAST_TEACHER_ID_KEY,String(id)); }
+  catch(e){}
+}
+function rememberTeacherLogin(id,pin){
+  rememberTeacherId(id);
+  try{ if(pin) localStorage.setItem(LAST_TEACHER_PIN_KEY,String(pin)); }
   catch(e){}
 }
 function recallTeacherId(){
   try{ return localStorage.getItem(LAST_TEACHER_ID_KEY)||""; }
   catch(e){ return ""; }
 }
-/* Fill the login form with the remembered ID; with focusPin, also
-   clear the PIN and put the cursor in the PIN field, ready to type. */
+function recallTeacherPin(){
+  try{ return localStorage.getItem(LAST_TEACHER_PIN_KEY)||""; }
+  catch(e){ return ""; }
+}
+/* Fill the login form with the remembered ID and PIN; with
+   focusPin, also put the cursor in the PIN field. */
 function prefillTeacherLogin(focusPin){
   const idInput=$("teacherIdInput"), pinInput=$("teacherPinInput");
   if(!idInput||!pinInput) return;
   const saved=recallTeacherId();
   if(saved) idInput.value=saved;
-  if(focusPin&&idInput.value.trim()){
-    pinInput.value="";
-    pinInput.focus();
-  }
+  const savedPin=recallTeacherPin();
+  if(savedPin) pinInput.value=savedPin;
+  if(focusPin&&idInput.value.trim()) pinInput.focus();
 }
 let editingSetId = null, draftWords = [], editingWordIndex = -1;
 let raceEvents = [], prevPlayers = {}, lastAnswerAt = {}, statsSavedFor = "";
@@ -4740,9 +4749,7 @@ function renderHostIdentity(){
       esc(teacherId)+'</b> <span class="teacherbadge">⭐ Teacher</span><br>'+
       "You don’t enter a nickname — in the race you play under your teacher ID. "+
       "After creating the room, click “Join as a participant” if you want to play.</div>"
-    : '<div class="notice warn" style="margin:0">👑 Quick mode without logging in: '+
-      "after creating the room click “Join as a participant”, check the nickname "+
-      "and click “Join” if you want to play together with students.</div>";
+    : '<div class="notice warn" style="margin:0">🔒 Log in as a teacher to start a race.</div>';
   renderJoinIdentity();
 }
 
@@ -5096,6 +5103,7 @@ async function startRaceWithPayload(payload,msgId){
 
 
 async function startRaceFromSettings(onEdit,onStart){
+  if(!teacherId){openTeacherPanel();return;}
   const selectedTypes=cleanSelectedTypes(settings.selectedTypes);
   const eff=effectiveSentenceChoice(settings.selectedTenses,
     settings.selectedForms,settings.sentenceMode);
@@ -7465,7 +7473,10 @@ async function teacherAuth(create){
     msg("teacherMsg","⚠️ "+idCheck.error,"err");
     $("teacherIdInput").focus(); return;
   }
-  const pinCheck=create?validatePin(pin,[pinLengthChoice]):validatePin(pin,[4,6]);
+  /* New accounts: 6-digit PIN only (like Romaji Arena). Login
+     still accepts an old 4-digit PIN, so existing accounts
+     (e.g. zorrotest) are never locked out. */
+  const pinCheck=create?validatePin(pin,[6]):validatePin(pin,[4,6]);
   if(!pinCheck.ok){
     showFieldError("teacherPinError",pinCheck.error);
     $("teacherPinInput").classList.add("invalid"); shakeEl($("teacherPinInput"));
@@ -7488,7 +7499,6 @@ async function teacherAuth(create){
       mockDB.accounts[id]={id,pin,pinLength:pin.length,
         sets:readySetCopies(id,Date.now()),stats:[],xp:0};
       mockLoadAccount(id);
-      $("teacherPinInput").value="";
       msg("teacherMsg","✅ Created test account “"+id+"” (PIN "+pin.length+
         "-digit) and logged in. Data is only in memory — after refreshing "+
         "the page the account will disappear; that’s how TEST mode works.","ok");
@@ -7500,10 +7510,9 @@ async function teacherAuth(create){
           "use the quick login above.","err");return;
       }
       mockLoadAccount(id);
-      $("teacherPinInput").value="";
       msg("teacherMsg","✅ Logged in: "+id+" (TEST)","ok");
     }
-    rememberTeacherId(id);
+    rememberTeacherLogin(id,pin);
     renderTeacherPanel(); buildSetup(); buildSolo(); renderHomeXp();
     return;
   }
@@ -7525,8 +7534,7 @@ async function teacherAuth(create){
         {teacherId:id,pinLength:pin.length,updatedAt:Date.now()},{merge:true});
     }catch(e){}
     await migrateGuestData(guestUid);
-    rememberTeacherId(id);
-    $("teacherPinInput").value="";
+    rememberTeacherLogin(id,pin);
     msg("teacherMsg",create
       ? "✅ Created teacher account: "+id
       : "✅ Logged in: "+id,"ok");
@@ -7561,9 +7569,10 @@ for(const [btnId,acctId,acctPin] of [["testLoginBtn","test","1234"],
 for(const id of ["teacherIdInput","teacherPinInput"])
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter")$("teacherLoginBtn").click();});
 $("teacherLogoutBtn").onclick=async()=>{
-  /* Remember who is logging out, so the ID field stays filled in
-     and only the PIN has to be typed to log back in. */
-  if(teacherId) rememberTeacherId(teacherId);
+  /* Remember who is logging out (ID + PIN, like Romaji Arena),
+     so both fields stay filled in to log back in. */
+  if(teacherId) rememberTeacherLogin(teacherId,
+    $("teacherPinInput").value||recallTeacherPin());
   closeSetEditor();
   for(const choice of [settings,solo,teacherTest])
     choice.selectedSets=choice.selectedSets.filter(k=>!String(k).startsWith("own:"));
@@ -8000,10 +8009,9 @@ function renderTeacherPanel(){
     lead.classList.toggle("hidden",logged||checking);
     lead.textContent=isTestMode()
       ? "🧪 TEST mode: log in (ID + PIN only) — ready accounts "+
-        "test / 1234, teacher / 1111, demo / 0000 — or start "+
-        "a quick race without logging in. Data is only in memory."
-      : "Log in (ID + PIN only) to create your own sets, "+
-        "or start a quick race without logging in.";
+        "test / 1234, teacher / 1111, demo / 0000. "+
+        "Data is only in memory."
+      : "Log in (ID + PIN only) to open the teacher panel and Quick Race.";
   }
   const testRow=$("testLoginRow"), testHint=$("testLoginHint");
   if(testRow) testRow.classList.toggle("hidden",!isTestMode());
@@ -10094,8 +10102,10 @@ $("welcomeImportBtn").onclick=()=>{
     details.scrollIntoView({behavior:"smooth",block:"nearest"});}
   $("excelImportFile").click();
 };
-$("quickRaceBtn").onclick=()=>{resetChoice(settings);setupCatalogFilter="all";setupSearchText="";buildSetup();show("viewSetup");};
-$("panelRaceBtn").onclick=()=>{resetChoice(settings);setupCatalogFilter="all";setupSearchText="";buildSetup();show("viewSetup");};
+/* Quick Race lives in the logged-in box only: a student who is
+   not logged in never sees it (home shows Join Race + Study
+   Alone and the small teacher login button in the corner). */
+$("panelRaceBtn").onclick=()=>{if(!teacherId){openTeacherPanel();return;}resetChoice(settings);setupCatalogFilter="all";setupSearchText="";buildSetup();show("viewSetup");};
 $("teacherBackBtn").onclick=()=>{show("viewHome");renderHomeXp();};
 $("homeBtn").onclick=()=>{show("viewHome");renderHomeXp();};
 $("setupBackBtn").onclick=()=>{show("viewTeacher");renderTeacherPanel();};
@@ -10131,17 +10141,6 @@ useDigitsOnlyInput($("teacherPinInput"),{errorId:"teacherPinError",
     showFieldError("teacherPinError",
       check.ok||value.length<4?"":check.error);
   }});
-function setPinLengthChoice(len){
-  pinLengthChoice=len;
-  $("pinLen4").classList.toggle("sel",len===4);
-  $("pinLen6").classList.toggle("sel",len===6);
-  
-
-  $("teacherPinInput").maxLength=6;
-}
-$("pinLen4").onclick=()=>setPinLengthChoice(4);
-$("pinLen6").onclick=()=>setPinLengthChoice(6);
-setPinLengthChoice(4);
 
 for(const [inputId,errorId] of [["joinNick","joinNickError"]]){
   useEnglishOnlyInput($(inputId),{errorId,allowRe:/[A-Za-z0-9]/,

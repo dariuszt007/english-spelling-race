@@ -182,10 +182,10 @@
           <div class="field-error" id="teacherIdError"></div>
         </div>
         <div class="fld fld-pin">
-          <label class="f" for="teacherPinInput" style="margin-top:8px">PIN <span class="en">(digits only)</span></label>
+          <label class="f" for="teacherPinInput" style="margin-top:8px">PIN <span class="en">(digits only — 6 for a new account)</span></label>
           <input class="txt pin-mask" id="teacherPinInput" type="text" inputmode="numeric" pattern="[0-9]*"
                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-                 maxlength="6" placeholder="••••">
+                 maxlength="6" placeholder="••••••">
           <div class="field-error" id="teacherPinError"></div>
         </div>
       </div>
@@ -205,25 +205,18 @@
         Each account has its own test set, and everyone sees the shared
         “TEST set - for editing” (11 words). The account, sets and words
         in TEST mode exist only in this page’s memory.</p>
-      <label class="f">PIN length when creating an account</label>
-      <div class="opts" id="pinLengthOpts">
-        <button class="opt sel" id="pinLen4" type="button">4-digit PIN</button>
-        <button class="opt" id="pinLen6" type="button">6-digit PIN</button>
-      </div>
-      <p class="hinttxt">No e-mail address. When logging in, enter the same ID and PIN you chose when creating the account.</p>
+      <p class="hinttxt">No e-mail address. A new account uses a 6-digit PIN. ID and PIN are remembered on this device — after logging out they stay filled in.</p>
     </div>
     <div id="loggedBox" class="hidden">
       <div class="statline"><span class="loggedchip">👩‍🏫 Logged in as: <b id="loggedAs"></b></span></div>
       <div class="smallactions" style="margin-bottom:4px">
-        <button class="ghostbtn" id="panelRaceBtn">🏁 Start a race</button>
+        <button class="ghostbtn" id="panelRaceBtn">🏁 Quick Race</button>
         <button class="ghostbtn" id="teacherLogoutBtn">Log out</button>
       </div>
     </div>
     <div id="teacherMsg"></div>
-    <p class="lead" id="teacherLead" style="margin-top:14px">Log in (ID + PIN only),
-      to create your own sets, or start a quick race without logging in.</p>
+    <p class="lead" id="teacherLead" style="margin-top:14px">Log in (ID + PIN only) to open the teacher panel and Quick Race.</p>
     <div class="smallactions" id="teacherGuestActions" style="margin-top:8px">
-      <button class="ghostbtn" id="quickRaceBtn">🏁 Quick race without logging in</button>
       <button class="ghostbtn" id="teacherBackBtn">← Back</button>
     </div>
 
@@ -536,7 +529,7 @@
   </div>
 </div>
 <script src="assets/firebaseConfig.js"></script>
-<script src="data.js?v=f9f5cef6"></script>
-<script src="app.js?v=c44ce734"></script>
+<script src="data.js?v=76498c61"></script>
+<script src="app.js?v=b89b01bc"></script>
 </body>
 </html>
