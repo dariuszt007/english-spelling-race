@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <title>English Spelling Race 🏁</title>
-<link rel="stylesheet" href="style.css?v=3c83b30f">
+<link rel="stylesheet" href="style.css?v=9fd48674">
 </head>
 <body>
 
@@ -444,9 +444,9 @@
     <div class="card hidden" id="qCard">
       <div class="qmeta">
         <span class="chip">Question <b id="qNow">1/10</b></span>
-        <span class="chip">⭐ Points: <b id="qPoints">0</b></span>
-        <span class="chip">✨ XP: <b id="qXp">0</b></span>
-        <span class="chip">🔥 Streak: <b id="qStreak">0</b></span>
+        <span class="chip qpoints">⭐ Points: <b id="qPoints">0</b></span>
+        <span class="chip qxp">✨ XP: <b id="qXp">0</b></span>
+        <span class="chip qstreak">🔥 Streak: <b id="qStreak">0</b></span>
         <span class="chip timer hidden" id="qTimer">⏱️ <b>20</b></span>
         <span class="hearts hidden" id="qHearts">❤️❤️❤️</span>
         <button class="ghostbtn leavebtn hidden" id="exitGameBtn" type="button">✕ Leave</button>
@@ -466,7 +466,7 @@
         <div class="kbhint" id="answerKbHint" aria-live="polite"></div>
         <div class="emptywarn hidden" id="emptyAnswerMsg" role="alert"
              aria-live="polite"></div>
-        <div class="answerrow">
+        <div class="answerrow" id="hintRow">
           <button class="ghostbtn hidden" id="hintBtn">💡 Hint</button>
           <button class="ghostbtn hidden" id="dontKnowBtn" type="button">🤷 I don't know</button>
         </div>
@@ -537,6 +537,6 @@
 </div>
 <script src="assets/firebaseConfig.js"></script>
 <script src="data.js?v=f9f5cef6"></script>
-<script src="app.js?v=d89daa9d"></script>
+<script src="app.js?v=c44ce734"></script>
 </body>
 </html>

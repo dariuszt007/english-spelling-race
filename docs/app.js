@@ -1605,6 +1605,31 @@ function norm(s){
 function serverNow(){return Date.now()+state.serverOffset;}
 function carFor(id){return CARS[(id-1)%CARS.length];}
 function isImgUrl(u){return typeof u==="string"&&/^(https?:|data:|blob:)/.test(u);}
+/* Quiz screen layout: "fit" while answering (one screen tall, no
+   scrolling), "feedback" after checking (compact, may scroll,
+   Leave stuck to the top), "off" in the lobby / results / other
+   screens. --quiz-h follows the visual viewport so the on-screen
+   keyboard shrinks the picture stage instead of covering CHECK. */
+function syncQuizHeight(){
+  const h=window.visualViewport?window.visualViewport.height
+    :window.innerHeight;
+  document.documentElement.style.setProperty("--quiz-h",h+"px");
+  document.body.classList.toggle("quizshort",h<560);
+  document.body.classList.toggle("quiztiny",h<340);
+}
+if(window.visualViewport)
+  window.visualViewport.addEventListener("resize",syncQuizHeight);
+window.addEventListener("resize",syncQuizHeight);
+window.addEventListener("orientationchange",syncQuizHeight);
+syncQuizHeight();
+function setQuizLayout(mode){
+  const wasFit=document.body.classList.contains("quizfit");
+  document.body.classList.toggle("inquiz",mode!=="off");
+  document.body.classList.toggle("quizfit",mode==="fit");
+  if(mode==="fit"){syncQuizHeight();
+    if(!wasFit) window.scrollTo({top:0});}
+}
+
 function show(view){
   for(const v of ["viewHome","viewJoin","viewSolo","viewSetup","viewTeacher","viewRace"])
     $(v).classList.toggle("hidden", v!==view);
@@ -1615,6 +1640,7 @@ function show(view){
     view==="viewHome"||view==="viewRace");
   /* Compact game screen: less top padding, no TEST mode bar. */
   document.body.classList.toggle("inrace", view==="viewRace");
+  if(view!=="viewRace") setQuizLayout("off");
   window.scrollTo({top:0});
 }
 function msg(id,text,kind){
@@ -6219,9 +6245,16 @@ function renderRace(){
     $("questionRankCard").classList.add("hidden");
   }
   renderTeacherResults();
+  /* Quiz layout follows who is playing: answering fits one
+     screen, feedback may scroll, lobby/results/teacher-watching
+     get the room and tracks cards back. */
+  if(playing&&status!=="lobby"&&game&&!game.done)
+    setQuizLayout(game.locked?"feedback":"fit");
+  else setQuizLayout("off");
 }
 let countdownTick=null, countdownTicks=0, countdownDoneFor=0;
 function showCountdown(){
+  setQuizLayout("fit");
   $("kbBanner").classList.add("hidden");
   $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
   $("qTypeLabel").textContent="Ready?";
@@ -6582,6 +6615,7 @@ function matchGrid(q){
 }
 function showQuestion(){
   if(!game||game.done) return;
+  setQuizLayout("fit");
   if(game.idx>=game.questions.length){finishLocalGame();return;}
   const q=currentQ();
   
@@ -6963,6 +6997,7 @@ document.addEventListener("keydown",e=>{
 });
 function finishQuestion(wasCorrect,headline){
   const q=currentQ();
+  setQuizLayout("feedback");
   game.locked=true; stopQuestionTimer(); game.answered++;
   hideEmptyAnswerMsg();
   const yoursText=studentAnswer()||slotAnswerText(true)||
@@ -7088,6 +7123,7 @@ function finishLocalGame(){
 }
 function showOwnResults(note){
   if(!game) return;
+  setQuizLayout("off");
   $("kbBanner").classList.add("hidden");
   $("qBody").classList.add("hidden");
   const box=$("ownResults"); box.classList.remove("hidden");

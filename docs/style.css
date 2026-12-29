@@ -155,7 +155,8 @@
      bottom of those screens stay. Hidden on the home screen and
      during a race/question, where Leave (with confirmation) is
      the way out. */
-  .homebtn{display:inline-block;border:2px solid var(--line);background:#fff;
+  .homebtn{display:inline-block;position:sticky;top:8px;z-index:40;
+    border:2px solid var(--line);background:#fff;
     color:var(--ink);font-family:inherit;border-radius:999px;
     padding:8px 18px;font-size:15px;font-weight:800;cursor:pointer;
     margin:0 0 10px;box-shadow:0 3px 8px rgba(7,87,232,.14)}
@@ -831,3 +832,185 @@
   .qrmodal-close{position:static;border:2px solid var(--line);
     background:var(--card);color:var(--ink);border-radius:999px;
     padding:8px 16px;font-size:15px;font-weight:700;margin-top:14px}
+  /* ---- Quiz fits the screen (Study Alone, Quick Race, PIN race,
+     teacher test — every quiz runs in #viewRace) ----
+     While a question is being answered (body.quizfit) the whole
+     quiz is exactly one screen tall, phone and iPad, portrait and
+     landscape: the set/type/order line stays one small line, the
+     room / tracks / ranking / participants cards are hidden, the
+     picture shrinks into the flexible stage, and the question,
+     letter places or answers, CHECK, Hint, I don't know, Clear,
+     hearts, Question x/y and Leave are always visible without
+     scrolling. --quiz-h is the visual viewport height, so the
+     on-screen keyboard shrinks the stage instead of covering the
+     buttons. After checking (body.inquiz without .quizfit) the
+     feedback may scroll; the one-line header and the Leave row
+     stay stuck to the top. Results and the lobby drop .inquiz and
+     get the room/tracks cards back. */
+  body.inquiz #roomCard,body.inquiz #tracksCard,
+  body.inquiz #questionRankCard,body.inquiz #participantsCard,
+  body.inquiz #podiumCard{display:none!important}
+  body.quizfit{overflow:hidden}
+  body.quizfit .wrap{height:var(--quiz-h,100dvh);display:flex;
+    flex-direction:column;padding-top:8px;
+    padding-bottom:max(8px,env(safe-area-inset-bottom,0px),
+      var(--bottom-padding,0px))}
+  body.quizfit #viewRace{flex:1 1 auto;min-height:0;display:flex;
+    flex-direction:column}
+  body.inquiz #activeTypesBar{flex:none;position:sticky;top:6px;
+    z-index:36;margin-bottom:6px}
+  body.inquiz #activeTypesBar .typebadge,
+  body.inquiz #activeTypesBar .lbl:nth-child(2){display:none}
+  body.inquiz #activeTypesBar.expanded{flex-wrap:wrap;
+    max-height:38dvh;overflow:auto}
+  body.inquiz #activeTypesBar.expanded .typebadge{display:inline-block}
+  body.inquiz #activeTypesBar.expanded .lbl:nth-child(2){display:inline}
+  body.inquiz #qCard{margin-bottom:0}
+  body.quizfit #qCard{flex:1 1 auto;min-height:0;display:flex;
+    flex-direction:column}
+  body.inquiz .qmeta{position:sticky;top:38px;z-index:35;
+    background:#fff;border-radius:12px;padding:3px 2px;
+    box-shadow:0 4px 14px rgba(23,50,79,.10);flex-wrap:nowrap}
+  body.inquiz .qmeta .chip{white-space:nowrap}
+  body.inquiz .qmeta .qpoints,body.inquiz .qmeta .qxp,
+  body.inquiz .qmeta .qstreak{display:none}
+  body.inquiz .progress{height:8px;margin:6px 0 4px}
+  body.inquiz .timebar{margin:0 0 4px}
+  body.inquiz #qBody{display:flex;flex-direction:column;
+    justify-content:safe center}
+  body.quizfit #qBody{flex:1 1 auto;min-height:0}
+  body.inquiz #qBody>*{flex:none}
+  body.inquiz #qStage{flex:0 1 auto;min-height:0;overflow-y:auto;
+    display:flex;flex-direction:column;align-items:center;
+    justify-content:safe center;width:100%}
+  /* Type from the picture: the stage grows so the picture is as
+     large as the screen allows. */
+  body.inquiz #qBody.picmode #qStage{flex:1 1 auto}
+  body.inquiz .qtype{font-size:13px}
+  body.inquiz .qprompt{margin:4px 0 0}
+  body.inquiz .bigpic{flex:0 1 auto;min-height:0;margin:2px 0;
+    display:flex;align-items:center;justify-content:center}
+  body.inquiz .bigpic img{width:auto;height:auto;max-width:88%;
+    max-height:min(210px,28dvh,100%);object-fit:contain}
+  body.inquiz .bigpic.small img{max-height:min(190px,26dvh,100%)}
+  body.inquiz .bigpic.required{flex:1 1 auto;min-height:0;
+    width:min(460px,94%);margin:4px auto;padding:10px}
+  body.inquiz .bigpic.required img{width:auto;height:auto;
+    min-width:0;min-height:0;max-width:100%;max-height:100%}
+  body.inquiz:not(.quizfit) .bigpic.required img{
+    max-height:min(420px,55dvh)}
+  body.inquiz .picloading{padding:24px 10px}
+  body.inquiz .picerror{padding:16px 12px}
+  body.inquiz .sentencehint{margin:4px 0 0;font-size:17px}
+  body.inquiz .optgrid{width:min(760px,100%);margin:8px 0 2px}
+  body.inquiz .optcard{padding:13px 8px}
+  body.inquiz .matchgrid{width:min(680px,100%);margin:8px 0 2px;gap:8px 22px}
+  body.inquiz .matchcol{gap:8px}
+  body.inquiz .matchbtn{padding:9px 10px}
+  body.inquiz .tfrow{margin:10px 0 2px}
+  body.inquiz .tfbtn{padding:14px 36px}
+  body.inquiz .speaker{width:92px;height:92px;font-size:42px;margin:4px auto}
+  body.inquiz .listenmeta{margin:0}
+  body.inquiz .pattern{margin:6px auto 2px}
+  body.inquiz .letters{margin:6px 0 2px;gap:6px}
+  body.inquiz .tile{min-width:44px;height:50px;font-size:24px}
+  body.inquiz .arrangebtns{margin-top:5px}
+  body.inquiz #tileRow .lead{display:none}
+  body.inquiz .answerrow{margin-top:8px}
+  body.inquiz #tileBtnRow .bigbtn{padding:11px 30px;font-size:19px}
+  body.inquiz #tileBtnRow .ghostbtn,body.inquiz #hintRow .ghostbtn{
+    padding:9px 18px;font-size:15px}
+  body.inquiz .kbhint{margin-top:6px;padding:4px 14px;font-size:14px}
+  body.inquiz .emptywarn{margin-top:6px;padding:8px 14px;font-size:16px}
+  body.inquiz .feedback{margin-top:8px;padding:10px 14px}
+  body.inquiz #qBody>.btnrow{margin-top:10px}
+  body.inquiz #hintRow:not(:has(>.ghostbtn:not(.hidden))),
+  body.inquiz #qBody>.btnrow:has(>#nextBtn.hidden){display:none}
+  /* Wide screens (phone landscape, iPad): Clear/CHECK and
+     Hint/I don't know share one row, the stage takes the rest. */
+  @media (min-width:640px){
+    body.inquiz #qBody{display:grid;grid-template-columns:1fr 1fr;
+      column-gap:12px;
+      align-content:safe center;
+      grid-template-rows:auto auto minmax(0,auto) auto auto auto auto
+        auto auto auto;
+      grid-template-areas:"qtype qtype" "qprompt qprompt"
+        "qstage qstage" "slots slots" "tiles tiles" "kbhint kbhint"
+        "empty empty" "check hint" "feedback feedback" "next next"}
+    body.inquiz #qBody.picmode{
+      grid-template-rows:auto minmax(0,1fr) auto auto auto auto auto
+        auto auto auto;
+      grid-template-areas:"qtype qtype" "qstage qstage"
+        "qprompt qprompt" "slots slots" "tiles tiles" "kbhint kbhint"
+        "empty empty" "check hint" "feedback feedback" "next next"}
+    body.inquiz #qTypeLabel{grid-area:qtype}
+    body.inquiz #qPrompt{grid-area:qprompt}
+    body.inquiz #qStage{grid-area:qstage}
+    body.inquiz #slotRow{grid-area:slots}
+    body.inquiz #tileRow{grid-area:tiles}
+    body.inquiz #answerKbHint{grid-area:kbhint;justify-self:center}
+    body.inquiz #emptyAnswerMsg{grid-area:empty;justify-self:center}
+    body.inquiz #tileBtnRow{grid-area:check;justify-content:flex-end}
+    body.inquiz #hintRow{grid-area:hint;justify-content:flex-start}
+    body.inquiz #qFeedback{grid-area:feedback}
+    body.inquiz #qBody>.btnrow{grid-area:next}
+    body.inquiz #qBody:has(>#tileBtnRow.hidden) #hintRow{
+      grid-column:1/-1;justify-content:center}
+    body.inquiz #qBody:has(>#hintBtn.hidden):has(>#dontKnowBtn.hidden) #tileBtnRow{
+      grid-column:1/-1;justify-content:center}
+  }
+  /* Short screens: phone landscape, or any screen with the
+     on-screen keyboard open (body.quizshort from visualViewport). */
+  body.quizshort.inquiz .wrap{padding-top:6px}
+  body.quizshort.inquiz #activeTypesBar{padding:3px 10px;margin-bottom:4px}
+  body.quizshort.inquiz #qCard{padding:8px 12px}
+  body.quizshort.inquiz .qmeta{top:34px;padding:2px}
+  body.quizshort.inquiz .qmeta .chip{font-size:12px;padding:1px 9px}
+  body.quizshort.inquiz .hearts{font-size:14px}
+  body.quizshort.inquiz .leavebtn{padding:2px 11px;font-size:12px}
+  body.quizshort.inquiz .progress{height:6px;margin:4px 0 2px}
+  body.quizshort.inquiz .timebar{height:6px;margin:0 0 2px}
+  body.quizshort.inquiz .qtype{font-size:11.5px}
+  body.quizshort.inquiz .qprompt{font-size:20px;margin:2px 0 0}
+  body.quizshort.inquiz .bigpic img{max-height:min(84px,22dvh,100%)}
+  body.quizshort.inquiz .bigpic.small img{max-height:min(76px,20dvh,100%)}
+  body.quizshort.inquiz .bigpic.required{padding:6px;margin:2px auto}
+  body.quizshort.inquiz .sentencehint{font-size:15px;margin:2px 0 0}
+  body.quizshort.inquiz .optgrid{gap:8px;margin:5px 0 0}
+  body.quizshort.inquiz .optcard{padding:8px 6px;font-size:17px}
+  body.quizshort.inquiz .matchgrid{gap:4px 18px;margin:5px 0 0}
+  body.quizshort.inquiz .matchcol{gap:4px}
+  body.quizshort.inquiz .matchbtn{padding:3px 8px;font-size:14.5px;
+    line-height:1.15}
+  body.quizshort.inquiz .tfrow{margin:6px 0 0}
+  body.quizshort.inquiz .tfbtn{padding:9px 30px;font-size:20px}
+  body.quizshort.inquiz .speaker{width:64px;height:64px;font-size:30px;
+    margin:2px auto}
+  body.quizshort.inquiz .listenmeta{font-size:13px}
+  body.quizshort.inquiz .pattern{margin:4px auto 0}
+  body.quizshort.inquiz .pattern .ch{max-height:42px}
+  body.quizshort.inquiz .letters{margin:4px 0 0}
+  body.quizshort.inquiz .tile{min-width:40px;height:40px;font-size:21px}
+  body.quizshort.inquiz .arrangebtns{margin-top:3px}
+  body.quizshort.inquiz .arrangebtns .ghostbtn{padding:3px 14px;
+    font-size:13px}
+  body.quizshort.inquiz .answerrow{margin-top:5px}
+  body.quizshort.inquiz #tileBtnRow .bigbtn{padding:8px 26px;font-size:17px}
+  body.quizshort.inquiz #tileBtnRow .ghostbtn,
+  body.quizshort.inquiz #hintRow .ghostbtn{padding:6px 15px;font-size:14px}
+  body.quizshort.inquiz .kbhint{font-size:12.5px;padding:3px 12px}
+  body.quizshort.inquiz .emptywarn{font-size:14px;padding:6px 12px}
+  body.quizshort.inquiz .feedback{font-size:14.5px;padding:7px 12px;
+    margin-top:5px}
+  body.quizshort.inquiz .feedback .correctword{font-size:22px}
+  /* Very short (landscape phone with keyboard): drop the header
+     line, type label and progress bar; the question, places and
+     buttons stay. */
+  body.quiztiny.inquiz #activeTypesBar,body.quiztiny.inquiz .qtype,
+  body.quiztiny.inquiz .progress,body.quiztiny.inquiz .timebar,
+  body.quiztiny.inquiz .bigpic.small,body.quiztiny.inquiz .sentencehint{
+    display:none}
+  body.quiztiny.inquiz .qmeta{top:6px}
+  body.quiztiny.inquiz .qprompt{font-size:18px}
+  body.quiztiny.inquiz .speaker{width:52px;height:52px;font-size:25px}
+  body.quiztiny.inquiz .pattern .ch{max-height:38px}
