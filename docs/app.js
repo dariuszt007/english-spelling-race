@@ -6766,16 +6766,23 @@ function showQuestion(){
     warn.textContent="🔇 Turn on sound in your browser";
     btn.onclick=()=>{
       if(game.locked||game.dictationPlays>=3) return;
+      /* Listening must not move the writing cursor: remember the
+         active letter place and put the cursor back in exactly
+         that place (at the start: the first empty place). */
+      const cur=activeSlot();
       const ok=speak(q.answer,{rate:.7,
         onError:()=>warn.classList.remove("hidden")});
-      if(!ok){warn.classList.remove("hidden");return;}
+      if(!ok){
+        warn.classList.remove("hidden");
+        if(cur) focusSlot(cur);
+        return;
+      }
       warn.classList.add("hidden");
       game.dictationPlays++;
       meta.textContent="Plays: "+game.dictationPlays+"/3"
         +(game.dictationPlays>=3?" — no more plays":"");
       if(game.dictationPlays>=3) btn.disabled=true;
-      const next=nextEmptySlot(activeSlot())||activeSlot();
-      if(next) focusSlot(next);
+      if(cur) focusSlot(cur);
     };
     stage.append(btn,meta,warn);
   }else if(q.type==="matching"){
@@ -6808,6 +6815,9 @@ $("hintBtn").onclick=()=>{
   $("hintBtn").disabled=true;
   $("qFeedback").innerHTML='<div class="feedback hintbox">💡 Hint: '+esc(q.hint)+
     "<br><span style='font-size:14px'>A correct answer with a hint gives fewer points.</span></div>";
+  /* Keep the writing cursor in the same letter place. */
+  const cur=activeSlot();
+  if(cur) focusSlot(cur);
 };
 
 
@@ -6900,7 +6910,8 @@ function checkAnswer(){
     });
     showKbHint("answerKbHint",KB_HINT_MSG);
     noteJapaneseInGame();
-    return; 
+    focusSlot(jpInputs[0]);
+    return;
   }
   /* An empty letter place is incomplete, not a wrong answer yet
      (Arrange letters included: fewer letters than the word). */
