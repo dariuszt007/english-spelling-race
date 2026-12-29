@@ -199,12 +199,13 @@
   #qBody.picmode .qtype{order:1}
   #qBody.picmode #qStage{order:2}
   #qBody.picmode .qprompt{order:3}
-  #qBody.picmode #answerRow{order:4}
-  #qBody.picmode #tileBtnRow{order:5}
-  #qBody.picmode .kbhint{order:6}
-  #qBody.picmode .answerrow{order:7}
-  #qBody.picmode #qFeedback{order:8}
-  #qBody.picmode .btnrow{order:9}
+  #qBody.picmode #slotRow{order:4}
+  #qBody.picmode #tileRow{order:5}
+  #qBody.picmode #tileBtnRow{order:6}
+  #qBody.picmode .kbhint{order:7}
+  #qBody.picmode .answerrow{order:8}
+  #qBody.picmode #qFeedback{order:9}
+  #qBody.picmode .btnrow{order:10}
   .qline.noimage{background:#ffe3e3;border-radius:10px}
   .noimagebadge{flex:none;background:#e5484d;color:#fff;font-weight:900;
     font-size:12px;border-radius:999px;padding:3px 9px;white-space:nowrap}
@@ -237,12 +238,26 @@
   .leavebtn{background:#ffe3e3!important;border-color:#e5484d!important;
     color:#8c1d18!important;font-weight:900}
   .qmeta .leavebtn{margin-left:auto;padding:6px 16px;font-size:14px}
-  .pattern{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
-  .pattern .ch{width:44px;height:56px;display:flex;align-items:center;justify-content:center;
-    font-size:28px;font-weight:900;border-bottom:5px solid var(--line)}
-  .pattern .ch.space{width:22px;border-bottom:none}
+  /* Letter places: one place per letter of the answer, in every
+     typing quiz. The row never wraps and never scrolls sideways —
+     long words shrink their places (phone and iPad alike), short
+     words keep the full 44px places from “Fill in the letters”. */
+  .pattern{display:flex;justify-content:center;flex-wrap:nowrap;
+    gap:clamp(2px,1.2vw,6px);margin:14px auto 4px;width:100%;
+    max-width:calc(var(--slots,5)*50px);container-type:inline-size}
+  .pattern .ch{flex:1 1 0;min-width:0;max-width:44px;aspect-ratio:44/56;
+    max-height:56px;display:flex;align-items:center;justify-content:center;
+    font-size:clamp(14px,4.5vw,28px);
+    font-size:min(28px,calc(72cqw/var(--slots,5)));
+    font-weight:900;border-bottom:5px solid var(--line)}
+  .pattern .ch.space{flex:.5 1 0;max-width:22px;border-bottom:none}
+  .pattern .ch.punct{flex:.45 1 0;max-width:20px;border-bottom:none}
   .pattern input.ch{border:none;border-bottom:5px solid var(--accent);background:#fff7e0;
     border-radius:10px 10px 0 0;text-align:center;color:var(--ink);outline:none;font-family:inherit;padding:0}
+  .pattern input.ch.active{background:#ffedb8;border-bottom-color:#e5484d}
+  .pattern input.ch:focus{background:#ffedb8;border-bottom-color:#e5484d}
+  .pattern input.ch.invalid{background:#fff1f1;border-bottom-color:var(--bad)}
+  .pattern input.ch:disabled{opacity:.75}
   .answerrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
   input.answer{flex:1;min-width:220px;max-width:460px;font-size:26px;font-weight:800;text-align:center;
     padding:13px 16px;border:3px solid var(--line);border-radius:14px;color:var(--ink);
@@ -662,7 +677,7 @@
   .modebar li{margin:3px 0}
   @media (max-width:620px){
     .card{padding:16px 14px}.lane .who{width:104px;font-size:14px}.lane .pct{width:70px;font-size:13px}
-    .pattern .ch{width:36px;height:50px;font-size:24px}.tile{min-width:42px;height:50px;font-size:23px}
+    .tile{min-width:42px;height:50px;font-size:23px}
     #qrBox{width:128px;height:128px}#qrBox img,#qrBox canvas{max-width:120px;max-height:120px}
     .codeboxes{gap:6px}.codebox{flex:1 1 0;max-width:52px;width:auto;height:56px;min-height:56px;font-size:32px;line-height:1.2}
     table.results{font-size:14px}table.results th,table.results td{padding:7px 5px}

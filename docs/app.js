@@ -1186,6 +1186,27 @@ function typeUnavailableReason(type,words){
         "このゲームに合う単語がありません");
   }
 }
+/* “Complete the sentence” is not offered for 小学校 (elementary)
+   sets: as soon as a selected set belongs to that category — in
+   Study Alone, Quick Race or the Race with a PIN — the type
+   disappears from the game-type list and is deselected if it was
+   chosen before (e.g. from the last game). 中学校, 英検, TOEFL
+   and Teacher sets keep it as before. */
+function setKeyCategoryKey(setKey){
+  const pub=publicSetByKey(setKey);
+  if(pub) return pub.category;
+  const own=currentOwnSet(setKey);
+  if(own) return setCategoryKey(own);
+  return "";
+}
+function sentenceTypeHiddenForSets(selectedSets){
+  return cleanSelectedSets(selectedSets)
+    .some(key=>setKeyCategoryKey(key)==="shogakko");
+}
+function visibleTypesForSets(selectedSets){
+  return sentenceTypeHiddenForSets(selectedSets)
+    ? TYPES.filter(t=>t.id!=="fill_sentence") : TYPES;
+}
 function typeAvailability(words,hasSet){
   const ctx=typeChoiceContext(words);
   const out={};
@@ -1280,6 +1301,13 @@ function questionCountCapacity(stateObj,words){
 }
 function pruneChoiceToWords(stateObj,words,hasSet){
   let changed=false;
+  if(sentenceTypeHiddenForSets(stateObj.selectedSets)
+     &&cleanSelectedTypes(stateObj.selectedTypes)
+       .includes("fill_sentence")){
+    stateObj.selectedTypes=cleanSelectedTypes(stateObj.selectedTypes)
+      .filter(id=>id!=="fill_sentence");
+    changed=true;
+  }
   const typeAvail=typeAvailability(words,hasSet);
   const types=cleanSelectedTypes(stateObj.selectedTypes)
     .filter(id=>typeAvail[id]&&typeAvail[id].ok);
@@ -1317,6 +1345,12 @@ function pruneChoiceToWords(stateObj,words,hasSet){
    a non-empty reason means START must stay disabled. */
 function impossibleChoiceReason(stateObj,words,hasSet){
   const types=cleanSelectedTypes(stateObj.selectedTypes);
+  if(types.includes("fill_sentence")
+     &&sentenceTypeHiddenForSets(stateObj.selectedSets))
+    return uiText("Complete the sentence is not available for "+
+      "小学校 sets — choose another game type.",
+      "小学校のセットでは「文を完成させよう」は選べません。"+
+      "ほかのゲームタイプを選んでください。");
   if(types.length){
     const avail=typeAvailability(words,hasSet);
     for(const id of types)
@@ -1619,11 +1653,18 @@ function mountRequiredPicture(q,stage,onReady){
   const urls=questionImageUrls(q);
   let attempt=0, settled=false;
   const setControlsEnabled=on=>{
-    const input=$("answerInput"), check=$("checkBtn"), hint=$("hintBtn");
-    if(input) input.disabled=!on;
+    const check=$("checkTilesBtn"), clear=$("clearTilesBtn"),
+      hint=$("hintBtn");
+    document.querySelectorAll("#slotRow input.ch")
+      .forEach(i=>{i.disabled=!on;});
     if(check) check.disabled=!on;
+    if(clear) clear.disabled=!on;
     if(hint) hint.disabled=!on;
-    if(on&&input) setTimeout(()=>input.focus(),40);
+    if(on) setTimeout(()=>{
+      const first=document.querySelector(
+        "#slotRow input.ch:not([disabled])");
+      if(first) first.focus();
+    },40);
   };
   const showError=()=>{
     settled=true; setControlsEnabled(false);
@@ -1866,6 +1907,7 @@ function useDigitsOnlyInput(input,opts){
 
 
 
+let jpCountGuard=false;
 function noteJapaneseInGame(){
   if(!game||game.locked||game.done) return;
   
@@ -3356,7 +3398,9 @@ function resolveCount(selectedSets,count,selectedTypes,selectedTenses,selectedFo
   return words.length;
 }
 function makeQuestions(selectedSets,count,selectedTypes,order,selectedTenses,selectedForms){
-  const types=cleanSelectedTypes(selectedTypes);
+  const types=cleanSelectedTypes(selectedTypes)
+    .filter(id=>id!=="fill_sentence"
+      ||!sentenceTypeHiddenForSets(selectedSets));
   const keys=cleanSelectedSets(selectedSets);
   const chosenOrder=cleanOrder(order);
   const tenses=cleanSelectedTenses(selectedTenses);
@@ -4546,6 +4590,8 @@ function buildTypePicker(boxId,stateObj,opts){
   const hasSet=cleanSelectedSets(stateObj.selectedSets).length>0;
   const avail=typeAvailability(words,hasSet);
   pruneChoiceToWords(stateObj,words,hasSet);
+  const visibleTypes=visibleTypesForSets(
+    opts.getSetKeys?opts.getSetKeys():stateObj.selectedSets);
   const quick=document.createElement("div"); quick.className="typequick";
   const quickBtn=(label,types)=>{
     const b=document.createElement("button");
@@ -4555,12 +4601,12 @@ function buildTypePicker(boxId,stateObj,opts){
     b.onclick=()=>{stateObj.selectedTypes=usable.slice(); sync();};
     quick.appendChild(b);
   };
-  quickBtn("All",TYPE_IDS);
+  quickBtn("All",visibleTypes.map(t=>t.id));
   quickBtn("Clear",[]);
   quickBtn("Typing only",TYPING_TYPE_IDS);
   quickBtn("Choosing only",CHOICE_TYPE_IDS);
   box.appendChild(quick);
-  if(TYPES.some(t=>!avail[t.id].ok)){
+  if(visibleTypes.some(t=>!avail[t.id].ok)){
     const note=document.createElement("p");
     note.className="hinttxt"; note.style.marginTop="0";
     note.textContent=uiText(
@@ -4571,7 +4617,7 @@ function buildTypePicker(boxId,stateObj,opts){
   }
   const grid=document.createElement("div"); grid.className="typegrid";
   const labels={};
-  for(const t of TYPES){
+  for(const t of visibleTypes){
     const lab=document.createElement("label");
     lab.className="typecheck"+(avail[t.id].ok?"":" disabled");
     if(!avail[t.id].ok) lab.setAttribute("aria-disabled","true");
@@ -4604,8 +4650,9 @@ function buildTypePicker(boxId,stateObj,opts){
   box.appendChild(sentenceWrap);
   function sync(){
     stateObj.selectedTypes=cleanSelectedTypes(stateObj.selectedTypes)
-      .filter(id=>avail[id]&&avail[id].ok);
-    for(const t of TYPES){
+      .filter(id=>avail[id]&&avail[id].ok
+        &&visibleTypes.some(t=>t.id===id));
+    for(const t of visibleTypes){
       const on=stateObj.selectedTypes.includes(t.id);
       labels[t.id].cb.checked=on;
       labels[t.id].cb.disabled=!avail[t.id].ok;
@@ -6140,7 +6187,7 @@ function renderRace(){
       $("qTypeLabel").textContent="Lobby";
       $("qPrompt").textContent="⏳ Wait for the start…";
       $("qStage").innerHTML='<div class="bigpic small">🚗</div>';
-      $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
+      $("slotRow").innerHTML=""; $("tileRow").innerHTML=""; $("tileBtnRow").classList.add("hidden");
       $("hintBtn").classList.add("hidden");
       $("dontKnowBtn").classList.add("hidden");
       $("emptyAnswerMsg").classList.add("hidden");
@@ -6174,7 +6221,7 @@ function showCountdown(){
   $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
   $("qTypeLabel").textContent="Ready?";
   $("qPrompt").textContent="The race starts in…";
-  $("answerRow").classList.add("hidden"); $("tileBtnRow").classList.add("hidden");
+  $("slotRow").innerHTML=""; $("tileRow").innerHTML=""; $("tileBtnRow").classList.add("hidden");
   $("hintBtn").classList.add("hidden");
   $("dontKnowBtn").classList.add("hidden");
   $("emptyAnswerMsg").classList.add("hidden");
@@ -6237,53 +6284,231 @@ function renderQMeta(){
   hearts.textContent="❤️".repeat(game.hearts)+"🖤".repeat(3-game.hearts);
   $("qProgress").style.width=(game.answered/game.questions.length*100)+"%";
 }
-function missingPattern(word,hiddenLetters){
-  const letters=word.split("");
-  const idxs=letters.map((c,i)=>i).filter(i=>letters[i]!==" ");
-  
-  const chosen=Array.isArray(hiddenLetters)
-    ? hiddenLetters.filter(i=>idxs.includes(i)) : [];
+/* ---- Letter places, shared by every typing quiz ----
+   One place per letter of the answer, exactly like “Fill in the
+   letters” (m _ u _ e): known letters are shown, missing letters
+   are empty places, and when the student types the whole word
+   every place starts empty. A typed letter fills the active place
+   and moves to the next empty one, Backspace steps back, clicking
+   a place chooses it, Clear empties all places. Japanese input is
+   quietly blocked with the keyboard hint, as before. */
+const SLOT_TYPES=["typing_en","fill_letters","fill_sentence",
+  "dictation","image_typing","arrange_letters"];
+function slotInputs(){
+  return [...document.querySelectorAll("#slotRow input.ch")];
+}
+function markActiveSlot(inp){
+  slotInputs().forEach(i=>i.classList.toggle("active",i===inp));
+}
+function activeSlot(){
+  return document.querySelector("#slotRow input.ch.active")
+    ||slotInputs().find(i=>!i.value)||slotInputs()[0]||null;
+}
+function focusSlot(inp){
+  if(!inp) return;
+  markActiveSlot(inp);
+  inp.focus();
+  try{inp.setSelectionRange(inp.value.length,inp.value.length);}
+  catch(e){}
+}
+function nextEmptySlot(from){
+  const boxes=slotInputs();
+  const at=boxes.indexOf(from);
+  return boxes.slice(at+1).find(i=>!i.value)
+    ||boxes.find(i=>!i.value)||null;
+}
+function slotChanged(){
+  hideEmptyAnswerMsg();
+  if(game&&game.arrangeSync&&!game.locked) game.arrangeSync();
+}
+function fillSlot(inp,ch,advance){
+  inp.value=ch.toLowerCase();
+  inp.classList.remove("invalid");
+  noteValidInGame();
+  slotChanged();
+  if(advance){
+    const next=nextEmptySlot(inp);
+    if(next) focusSlot(next);
+    else markActiveSlot(inp);
+  }else markActiveSlot(inp);
+}
+function letterSlots(answer,hiddenLetters){
+  const letters=String(answer||"").split("");
+  const isSlotChar=ch=>/[A-Za-z0-9]/.test(ch);
+  const idxs=letters.map((c,i)=>i).filter(i=>isSlotChar(letters[i]));
   let hidden;
-  if(chosen.length&&chosen.length<idxs.length) hidden=new Set(chosen);
-  else{
-    let hideCount=Math.max(1,Math.round(idxs.length*.4));
-    hideCount=Math.min(hideCount,Math.max(1,idxs.length-1));
-    hidden=new Set(shuffle(idxs).slice(0,hideCount));
+  if(hiddenLetters==null){
+    /* Whole word to type: every letter place starts empty. */
+    hidden=new Set(idxs);
+  }else{
+    const chosen=Array.isArray(hiddenLetters)
+      ? hiddenLetters.filter(i=>idxs.includes(i)) : [];
+    if(chosen.length&&chosen.length<idxs.length)
+      hidden=new Set(chosen);
+    else{
+      let hideCount=Math.max(1,Math.round(idxs.length*.4));
+      hideCount=Math.min(hideCount,Math.max(1,idxs.length-1));
+      hidden=new Set(shuffle(idxs).slice(0,hideCount));
+    }
   }
   const box=document.createElement("div"); box.className="pattern";
+  box.style.setProperty("--slots",Math.max(1,letters.length));
+  box.setAttribute("data-no-i18n","");
+  let slotNo=0;
   letters.forEach((ch,i)=>{
-    if(ch===" "){box.insertAdjacentHTML("beforeend",'<span class="ch space"></span>');return;}
-    if(hidden.has(i)){
-      const inp=document.createElement("input");
-      inp.className="ch"; inp.maxLength=1; inp.dataset.letter=ch.toLowerCase();
-      inp.setAttribute("autocomplete","off"); inp.setAttribute("autocapitalize","off");
-      inp.setAttribute("autocorrect","off");
-      inp.setAttribute("spellcheck","false"); inp.lang="en";
-      useEnglishOnlyInput(inp,{hintId:"answerKbHint",allowRe:/[A-Za-z]/,
-        invalidMsg:"Type an English letter.",
-        onJapanese:noteJapaneseInGame,onValidInput:noteValidInGame});
-      inp.addEventListener("input",()=>{
-        inp.value=inp.value.replace(/[^a-zA-Z]/g,"").toLowerCase();
-        inp.classList.remove("invalid");
-        hideEmptyAnswerMsg();
+    if(ch===" "){
+      box.insertAdjacentHTML("beforeend",
+        '<span class="ch space"></span>');
+      return;
+    }
+    if(!isSlotChar(ch)){
+      const span=document.createElement("span");
+      span.className="ch punct"; span.textContent=ch;
+      box.appendChild(span);
+      return;
+    }
+    if(!hidden.has(i)){
+      const span=document.createElement("span");
+      span.className="ch known"; span.textContent=ch;
+      box.appendChild(span);
+      return;
+    }
+    slotNo++;
+    const inp=document.createElement("input");
+    inp.className="ch"; inp.type="text"; inp.lang="en";
+    inp.setAttribute("inputmode","latin");
+    inp.setAttribute("autocomplete","off");
+    inp.setAttribute("autocapitalize","off");
+    inp.setAttribute("autocorrect","off");
+    inp.setAttribute("spellcheck","false");
+    inp.setAttribute("aria-label",
+      "Letter "+slotNo+" of "+hidden.size);
+    inp.dataset.letter=ch.toLowerCase();
+    const blockJapanese=()=>{
+      shakeEl(inp);
+      showKbHint("answerKbHint",KB_HINT_MSG);
+      noteJapaneseInGame();
+    };
+    inp.addEventListener("focus",()=>markActiveSlot(inp));
+    inp.addEventListener("click",()=>markActiveSlot(inp));
+    inp.addEventListener("beforeinput",e=>{
+      if(e.inputType&&e.inputType.startsWith("delete")) return;
+      const data=e.data==null?"":e.data;
+      if(data&&hasJapanese(data)){
+        e.preventDefault(); blockJapanese();
+      }
+    });
+    inp.addEventListener("paste",e=>{
+      e.preventDefault();
+      const text=(e.clipboardData
+        &&e.clipboardData.getData("text"))||"";
+      if(hasJapanese(text)){blockJapanese();return;}
+      const chars=[...text].filter(c=>/[A-Za-z0-9]/.test(c));
+      const boxes=slotInputs();
+      let at=boxes.indexOf(inp);
+      for(const c of chars){
+        if(at<0||at>=boxes.length) break;
+        boxes[at].value=c.toLowerCase();
+        boxes[at].classList.remove("invalid");
+        at++;
+      }
+      if(chars.length){
+        noteValidInGame(); slotChanged();
+        const next=nextEmptySlot(boxes[Math.min(at,boxes.length)-1]
+          ||inp);
+        if(next) focusSlot(next); else markActiveSlot(inp);
+      }
+    });
+    inp.addEventListener("input",()=>{
+      if(hasJapanese(inp.value)){
+        inp.value=[...inp.value]
+          .filter(c=>!hasJapanese(c)).join("");
+        blockJapanese();
+      }
+      const clean=inp.value.replace(/[^A-Za-z0-9]/g,"");
+      if(clean.length>1){
+        /* Fast typing / autofill put several letters in one place:
+           spread them over the following places. */
+        const boxes=slotInputs();
+        let at=boxes.indexOf(inp);
+        for(const c of clean){
+          if(at>=boxes.length) break;
+          boxes[at].value=c.toLowerCase();
+          boxes[at].classList.remove("invalid");
+          at++;
+        }
+        noteValidInGame(); slotChanged();
+        const next=nextEmptySlot(
+          boxes[Math.min(at,boxes.length)-1]||inp);
+        if(next) focusSlot(next); else markActiveSlot(inp);
+        return;
+      }
+      inp.value=clean.toLowerCase();
+      inp.classList.remove("invalid");
+      if(inp.value){
+        noteValidInGame(); slotChanged();
+        const next=nextEmptySlot(inp);
+        if(next) focusSlot(next); else markActiveSlot(inp);
+      }else slotChanged();
+    });
+    inp.addEventListener("keydown",e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey) return;
+      const boxes=slotInputs();
+      const at=boxes.indexOf(inp);
+      if(e.key==="Enter"){
+        e.preventDefault(); e.stopPropagation(); checkAnswer();
+      }else if(e.key==="Backspace"){
+        e.preventDefault();
         if(inp.value){
-          const boxes=[...box.querySelectorAll("input.ch")];
-          const next=boxes[boxes.indexOf(inp)+1];
-          if(next) next.focus();
+          inp.value=""; inp.classList.remove("invalid");
+          markActiveSlot(inp); slotChanged();
+        }else if(at>0){
+          const prev=boxes[at-1];
+          prev.value=""; prev.classList.remove("invalid");
+          focusSlot(prev); slotChanged();
         }
-      });
-      inp.addEventListener("keydown",e=>{
-        if(e.key==="Backspace"&&!inp.value){
-          const boxes=[...box.querySelectorAll("input.ch")];
-          const prev=boxes[boxes.indexOf(inp)-1];
-          if(prev){prev.focus();prev.value="";}
-        }
-        if(e.key==="Enter"){e.stopPropagation();checkAnswer();}
-      });
-      box.appendChild(inp);
-    }else box.insertAdjacentHTML("beforeend",'<span class="ch">'+esc(ch)+"</span>");
+      }else if(e.key==="Delete"){
+        e.preventDefault();
+        inp.value=""; inp.classList.remove("invalid");
+        markActiveSlot(inp); slotChanged();
+      }else if(e.key==="ArrowLeft"&&at>0){
+        e.preventDefault(); focusSlot(boxes[at-1]);
+      }else if(e.key==="ArrowRight"&&at<boxes.length-1){
+        e.preventDefault(); focusSlot(boxes[at+1]);
+      }else if(e.key===" "){
+        /* Spaces are already shown between the places. */
+        e.preventDefault();
+        const next=nextEmptySlot(inp);
+        if(next) focusSlot(next);
+      }else if(/^[A-Za-z0-9]$/.test(e.key)){
+        /* Typing over a filled place replaces its letter. */
+        e.preventDefault();
+        fillSlot(inp,e.key,true);
+      }
+    });
+    box.appendChild(inp);
   });
+  const first=box.querySelector("input.ch");
+  if(first) first.classList.add("active");
   return box;
+}
+function missingPattern(word,hiddenLetters){
+  return letterSlots(word,hiddenLetters||[]);
+}
+function slotAnswerText(allowPartial){
+  const parts=[...document.querySelectorAll(
+    "#slotRow .pattern .ch")];
+  if(!parts.length) return null;
+  let out="", filled=0;
+  for(const el of parts){
+    if(el.tagName==="INPUT"){
+      if(el.value){out+=el.value;filled++;}
+      else if(allowPartial) out+="_";
+      else return null;
+    }else if(el.classList.contains("space")) out+=" ";
+    else out+=el.textContent;
+  }
+  return allowPartial&&!filled?null:out;
 }
 function optionGrid(q){
   const grid=document.createElement("div"); grid.className="optgrid";
@@ -6367,9 +6592,8 @@ function showQuestion(){
   $("qBody").classList.remove("hidden"); $("ownResults").classList.add("hidden");
   renderQMeta();
   $("qFeedback").innerHTML=""; $("nextBtn").classList.add("hidden");
-  const input=$("answerInput");
-  input.value=""; input.disabled=false; input.classList.remove("shake","invalid");
-  $("checkBtn").disabled=false; $("checkTilesBtn").disabled=false;
+  $("slotRow").innerHTML=""; $("tileRow").innerHTML="";
+  $("checkTilesBtn").disabled=false;
   $("clearTilesBtn").disabled=false;
   $("emptyAnswerMsg").classList.add("hidden");
   const typeInfo=TYPES.find(t=>t.id===q.type);
@@ -6396,8 +6620,7 @@ function showQuestion(){
     prompt.setAttribute("data-no-i18n","");
   else prompt.removeAttribute("data-no-i18n");
   const clickTypes=["choice_jp","choice_en","true_false","matching"];
-  const useBoxes=q.type==="fill_letters";
-  $("answerRow").classList.toggle("hidden",clickTypes.includes(q.type)||useBoxes);
+  const useBoxes=SLOT_TYPES.includes(q.type);
   $("tileBtnRow").classList.toggle("hidden",!useBoxes);
   
 
@@ -6408,19 +6631,22 @@ function showQuestion(){
   $("hintBtn").disabled=false;
   /* "I don't know" next to Hint in every typing type, so a student
      who does not know the word can always move on. */
-  const typingTypes=["typing_en","fill_letters","fill_sentence",
-    "dictation","image_typing","arrange_letters"];
-  $("dontKnowBtn").classList.toggle("hidden",!typingTypes.includes(q.type));
+  $("dontKnowBtn").classList.toggle("hidden",!useBoxes);
   $("dontKnowBtn").disabled=false;
   $("dontKnowBtn").textContent=uiText("🤷 I don't know","🤷 わからない");
+  /* Every typing quiz gets the same letter places: as many places
+     as the answer has letters. “Fill in the letters” shows the
+     known letters; every other type starts with all places empty
+     (for Complete the sentence the places are the missing word). */
+  if(useBoxes)
+    $("slotRow").appendChild(letterSlots(q.answer,
+      q.type==="fill_letters"?(q.hiddenLetters||[]):null));
 
   if(q.type==="typing_en"){
     prompt.innerHTML="🇯🇵 "+esc(q.prompt)+" → 🇬🇧 ?";
     stage.innerHTML=picHTML(q,"small");
-    input.placeholder="Type in English…"; input.lang="en";
   }else if(q.type==="image_typing"){
     prompt.textContent="What is this?";
-    input.placeholder="Type the word…"; input.lang="en";
     mountRequiredPicture(q,stage,()=>{
       game.pictureReady=true;
       if(game.locked) return;
@@ -6430,13 +6656,11 @@ function showQuestion(){
   }else if(q.type==="fill_letters"){
     prompt.textContent=q.prompt||"Complete the word! 🔤";
     stage.innerHTML=picHTML(q,"small");
-    stage.appendChild(missingPattern(q.answer,q.hiddenLetters));
   }else if(q.type==="fill_sentence"){
-    prompt.innerHTML=esc(q.prompt).replace("___",'<span class="blank">______</span>');
+    prompt.innerHTML=esc(q.prompt).replace("___",'<span class="blank">___</span>');
     stage.innerHTML=picHTML(q,"small")+
       '<div class="sentencehint">Hint: '+
       esc(q.wordJp||(q.word&&q.word.jp)||q.hint||"")+"</div>";
-    input.placeholder="Type the missing word…"; input.lang="en";
   }else if(q.type==="choice_jp"||q.type==="choice_en"){
     prompt.textContent=q.prompt;
     stage.innerHTML=picHTML(q,"small");
@@ -6461,60 +6685,68 @@ function showQuestion(){
       row.appendChild(tile);
       return tile;
     });
-    /* The answer input is the source of truth; tiles mirror it.
-       Click an unused letter to add it, click a used (faded) letter
-       to put it back, type or Backspace in the input — the tiles
-       always follow, so a wrong letter can always be corrected. */
+    /* The letter places above are the source of truth; tiles mirror
+       them. Click an unused letter to put it in the active place,
+       click a used (faded) letter to take it back out of its place,
+       type or Backspace in the places — the tiles always follow,
+       so a wrong letter can always be corrected. Clear (under the
+       places) empties every place, Undo takes back the last one. */
     const btns=document.createElement("div"); btns.className="arrangebtns";
     const undoBtn=document.createElement("button");
     undoBtn.type="button"; undoBtn.className="ghostbtn";
     undoBtn.textContent="↩ Undo";
-    const clearBtn=document.createElement("button");
-    clearBtn.type="button"; clearBtn.className="ghostbtn";
-    clearBtn.textContent="✕ Clear";
-    btns.append(undoBtn,clearBtn);
+    btns.append(undoBtn);
     const syncTiles=()=>{
+      const boxes=slotInputs();
       const taken=new Set(), posOf=new Map();
-      [...input.value].forEach((ch,i)=>{
+      boxes.forEach((box,i)=>{
+        if(!box.value) return;
         const idx=tiles.findIndex((t,j)=>!taken.has(j)&&
-          t.dataset.ch.toLowerCase()===ch.toLowerCase());
+          t.dataset.ch.toLowerCase()===box.value.toLowerCase());
         if(idx>=0){ taken.add(idx); posOf.set(idx,i); }
       });
       tiles.forEach((t,j)=>{
         t.classList.toggle("used",taken.has(j));
         t.dataset.pos=taken.has(j)?String(posOf.get(j)):"";
       });
-      if(input.value) hideEmptyAnswerMsg();
-      undoBtn.disabled=clearBtn.disabled=!input.value||game.locked;
+      if(boxes.some(b=>b.value)) hideEmptyAnswerMsg();
+      undoBtn.disabled=!boxes.some(b=>b.value)||game.locked;
     };
     game.arrangeSync=syncTiles;
     tiles.forEach(tile=>{
       tile.onclick=()=>{
         if(game.locked) return;
+        const boxes=slotInputs();
         if(tile.classList.contains("used")){
-          const pos=Number(tile.dataset.pos);
-          input.value=input.value.slice(0,pos)+input.value.slice(pos+1);
+          const box=boxes[Number(tile.dataset.pos)];
+          if(box){
+            box.value=""; box.classList.remove("invalid");
+            markActiveSlot(box);
+          }
         }else{
-          input.value+=tile.dataset.ch;
+          const box=activeSlot();
+          if(!box) return;
+          box.value=tile.dataset.ch.toLowerCase();
+          box.classList.remove("invalid");
+          const next=nextEmptySlot(box);
+          markActiveSlot(next||box);
         }
-        syncTiles(); input.focus();
+        syncTiles();
       };
     });
     undoBtn.onclick=()=>{
-      if(game.locked||!input.value) return;
-      input.value=input.value.slice(0,-1);
-      syncTiles(); input.focus();
+      if(game.locked) return;
+      const filled=slotInputs().filter(b=>b.value);
+      const last=filled[filled.length-1];
+      if(!last) return;
+      last.value=""; last.classList.remove("invalid");
+      markActiveSlot(last);
+      syncTiles();
     };
-    clearBtn.onclick=()=>{
-      if(game.locked||!input.value) return;
-      input.value="";
-      syncTiles(); input.focus();
-    };
-    stage.append(row,btns);
-    stage.insertAdjacentHTML("beforeend",
+    $("tileRow").append(row,btns);
+    $("tileRow").insertAdjacentHTML("beforeend",
       '<p class="lead" style="text-align:center">You can click the letters or type on the keyboard. Click a used letter to put it back.</p>');
     syncTiles();
-    input.placeholder="Type the word…"; input.lang="en";
   }else if(q.type==="dictation"){
     
 
@@ -6542,10 +6774,10 @@ function showQuestion(){
       meta.textContent="Plays: "+game.dictationPlays+"/3"
         +(game.dictationPlays>=3?" — no more plays":"");
       if(game.dictationPlays>=3) btn.disabled=true;
-      input.focus();
+      const next=nextEmptySlot(activeSlot())||activeSlot();
+      if(next) focusSlot(next);
     };
     stage.append(btn,meta,warn);
-    input.placeholder="Type what you hear…"; input.lang="en";
   }else if(q.type==="matching"){
     prompt.textContent=q.prompt||"Match the pairs! EN ↔ JP";
     stage.appendChild(matchGrid(q));
@@ -6553,17 +6785,20 @@ function showQuestion(){
   guardSmallPictures(stage);
   if(q.type!=="image_typing") startQuestionTimer();
   setTimeout(()=>{
-    if(useBoxes){const first=stage.querySelector("input.ch");if(first)first.focus();}
-    else if(!clickTypes.includes(q.type)&&game.pictureReady) input.focus();
+    if(useBoxes&&game.pictureReady){
+      const first=slotInputs()[0];
+      if(first) focusSlot(first);
+    }
   },60);
 }
 $("clearTilesBtn").onclick=()=>{
   if(!game||game.locked) return;
   hideEmptyAnswerMsg();
-  document.querySelectorAll("#qStage input.ch").forEach(i=>{
+  slotInputs().forEach(i=>{
     i.value=""; i.classList.remove("invalid");});
-  const first=document.querySelector("#qStage input.ch");
-  if(first) first.focus();
+  if(game.arrangeSync) game.arrangeSync();
+  const first=slotInputs()[0];
+  if(first) focusSlot(first);
 };
 $("hintBtn").onclick=()=>{
   if(!game||game.locked) return;
@@ -6599,15 +6834,9 @@ function startQuestionTimer(){
 function stopQuestionTimer(){if(game&&game.timerId){clearInterval(game.timerId);game.timerId=null;}}
 function studentAnswer(){
   const q=currentQ();
-  if(q.type==="fill_letters"){
-    const boxes=[...document.querySelectorAll("#qStage input.ch")];
-    if(boxes.some(b=>!b.value)) return null;
-    let out="";
-    document.querySelectorAll("#qStage .pattern .ch").forEach(el=>{
-      out+=el.tagName==="INPUT"?el.value:(el.classList.contains("space")?" ":el.textContent);
-    });
-    return out;
-  }
+  /* Every typing quiz answers from the letter places; an empty
+     place means the answer is not complete yet. */
+  if(SLOT_TYPES.includes(q.type)) return slotAnswerText(false);
   if(q.type==="choice_jp"||q.type==="choice_en"||q.type==="true_false")
     return game.sel!=null?String(game.sel):null;
   if(q.type==="matching"){
@@ -6615,8 +6844,7 @@ function studentAnswer(){
     return game.matched&&Object.keys(game.matched).length===total
       ? pairsAnswer(q.pairs) : null;
   }
-  const v=$("answerInput").value;
-  return v.trim()?v:null;
+  return null;
 }
 function expectedAnswer(){return currentQ().answer;}
 function isCorrect(ans){
@@ -6629,9 +6857,8 @@ function isCorrect(ans){
   return (q.answerAlternatives||[]).some(a=>norm(ans)===norm(a));
 }
 /* CHECK with an empty or incomplete answer must never be silent:
-   show a big visible message, shake the field the student can see
-   (for Fill in the letters that is the empty letter boxes, not the
-   hidden answer input) and focus the first empty place. */
+   show a big visible message, shake the empty letter places and
+   focus the first empty one. No heart is lost. */
 function hideEmptyAnswerMsg(){
   const el=$("emptyAnswerMsg");
   if(el) el.classList.add("hidden");
@@ -6641,24 +6868,16 @@ function showEmptyAnswerMsg(kind){
   const el=$("emptyAnswerMsg");
   el.textContent=kind==="picture"
     ? uiText("🖼️ Wait for the picture first!","🖼️ えを まってね！")
-    : q.type==="fill_letters"
-    ? uiText("✏️ Fill in all the letters!","✏️ ぜんぶ 入れてね！")
     : q.type==="arrange_letters"
     ? uiText("✏️ Put all the letters in order first!",
              "✏️ ぜんぶ ならべてね！")
-    : uiText("✏️ Type your answer first!","✏️ こたえを 入れてね！");
+    : uiText("✏️ Fill in all the letters!","✏️ ぜんぶ 入れてね！");
   el.classList.remove("hidden");
   shakeEl(el);
   beep(220,.18,"triangle");
-  if(q.type==="fill_letters"){
-    const empty=[...document.querySelectorAll("#qStage input.ch")]
-      .filter(b=>!b.value);
-    empty.forEach(b=>{b.classList.add("invalid"); shakeEl(b);});
-    if(empty[0]) empty[0].focus();
-  }else{
-    const input=$("answerInput");
-    input.classList.add("invalid"); shakeEl(input); input.focus();
-  }
+  const empty=slotInputs().filter(b=>!b.value);
+  empty.forEach(b=>{b.classList.add("invalid"); shakeEl(b);});
+  if(empty[0]) focusSlot(empty[0]);
 }
 $("dontKnowBtn").onclick=()=>{
   if(!game||game.locked||game.done) return;
@@ -6673,9 +6892,7 @@ $("dontKnowBtn").onclick=()=>{
 function checkAnswer(){
   if(!game||game.locked||game.done) return;
   if(game.pictureReady===false){showEmptyAnswerMsg("picture");return;}
-  const jpInputs=[$("answerInput"),
-    ...document.querySelectorAll("#qStage input.ch")]
-    .filter(i=>hasJapanese(i.value));
+  const jpInputs=slotInputs().filter(i=>hasJapanese(i.value));
   if(jpInputs.length){
     jpInputs.forEach(i=>{
       i.value=[...i.value].filter(ch=>!hasJapanese(ch)).join("");
@@ -6685,17 +6902,12 @@ function checkAnswer(){
     noteJapaneseInGame();
     return; 
   }
+  /* An empty letter place is incomplete, not a wrong answer yet
+     (Arrange letters included: fewer letters than the word). */
   const ans=studentAnswer();
   if(ans===null){showEmptyAnswerMsg();return;}
-  /* Arrange letters: fewer letters than the word is incomplete,
-     not a wrong answer yet. */
-  if(currentQ().type==="arrange_letters"&&
-     norm(ans).replace(/ /g,"").length<
-       norm(expectedAnswer()).replace(/ /g,"").length){
-    showEmptyAnswerMsg(); return;
-  }
   hideEmptyAnswerMsg();
-  $("answerInput").classList.remove("invalid");
+  slotInputs().forEach(i=>i.classList.remove("invalid"));
   if(isCorrect(ans)){
     const q=currentQ();
     let base=game.hintUsed?60:100;
@@ -6710,29 +6922,22 @@ function checkAnswer(){
     finishQuestion(false,"❌ Sorry, that’s not the correct answer.");
   }
 }
-$("checkBtn").onclick=checkAnswer;
 $("checkTilesBtn").onclick=checkAnswer;
-$("answerInput").addEventListener("keydown",e=>{
-  if(e.key==="Enter"){e.stopPropagation();checkAnswer();}
-});
-/* Arrange letters: typing and Backspace in the input free/take the
-   matching tiles; Backspace also works when focus is on a tile. */
-$("answerInput").addEventListener("input",()=>{
-  hideEmptyAnswerMsg();
-  $("answerInput").classList.remove("invalid");
-  if(game&&game.arrangeSync&&!game.locked) game.arrangeSync();
-});
+/* Arrange letters: Backspace also works when focus is on a tile —
+   it takes back the last filled letter place. */
 document.addEventListener("keydown",e=>{
   if(e.key!=="Backspace"||!game||game.locked||game.done||!game.arrangeSync)
     return;
   if($("viewRace").classList.contains("hidden")) return;
   const tag=e.target&&e.target.tagName;
-  if(tag==="INPUT"||tag==="TEXTAREA") return; /* native delete + input sync */
-  const input=$("answerInput");
-  if(!input.value) return;
+  if(tag==="INPUT"||tag==="TEXTAREA") return; /* the place handles it */
+  const filled=slotInputs().filter(b=>b.value);
+  const last=filled[filled.length-1];
+  if(!last) return;
   e.preventDefault();
-  input.value=input.value.slice(0,-1);
-  game.arrangeSync(); input.focus();
+  last.value=""; last.classList.remove("invalid");
+  markActiveSlot(last);
+  game.arrangeSync();
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&e.target.id!=="nextBtn"&&game&&game.locked&&!game.done&&
@@ -6744,7 +6949,7 @@ function finishQuestion(wasCorrect,headline){
   const q=currentQ();
   game.locked=true; stopQuestionTimer(); game.answered++;
   hideEmptyAnswerMsg();
-  const yoursText=studentAnswer()||
+  const yoursText=studentAnswer()||slotAnswerText(true)||
     (game.dontKnow?"(I don't know)":"(no answer)");
   const durationMs=Date.now()-game.questionStartedAt;
   let xpGain=0;
@@ -6763,11 +6968,11 @@ function finishQuestion(wasCorrect,headline){
   game.results.push({q,correct:wasCorrect,yours:yoursText,
     expected:expectedAnswer(),durationMs,points:wasCorrect?(game.lastPoints||0):0});
   renderQMeta();
-  $("answerInput").disabled=true; $("checkBtn").disabled=true;
   $("checkTilesBtn").disabled=true; $("hintBtn").disabled=true;
   $("clearTilesBtn").disabled=true;
   $("dontKnowBtn").disabled=true;
-  document.querySelectorAll("#qStage input.ch").forEach(i=>i.disabled=true);
+  slotInputs().forEach(i=>i.disabled=true);
+  if(game.arrangeSync) game.arrangeSync();
   const last=game.idx>=game.questions.length-1||(state.mode==="solo"&&game.hearts<=0);
   let finishMs=null;
   if(last){
@@ -7478,7 +7683,9 @@ function gameTypeButtonText(s){
 
 function rememberGameChoice(s,types,count,order,tenses,forms,sentenceMode){
   if(!s) return;
-  const clean=cleanSelectedTypes(types);
+  const clean=cleanSelectedTypes(types)
+    .filter(id=>id!=="fill_sentence"
+      ||setCategoryKey(s)!=="shogakko");
   if(!clean.length) return;
   const prev=cleanLastGame(s.lastGame);
   
@@ -9897,13 +10104,6 @@ for(const [inputId,errorId] of [["joinNick","joinNickError"]]){
 }
 
 
-useEnglishOnlyInput($("answerInput"),{hintId:"answerKbHint",
-  
-
-
-  allowFn:()=>/[A-Za-z0-9' .,!?-]/,
-  invalidMsg:"Type your answer in English letters.",
-  onJapanese:noteJapaneseInGame,onValidInput:noteValidInGame});
 
 
 
