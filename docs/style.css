@@ -129,6 +129,38 @@
     padding:14px 18px;margin:14px auto 4px;max-width:420px}
   .loginrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
   .loginrow .fld{flex:1;min-width:170px}
+  /* Teacher login, laid out like the Romaji Arena account panel:
+     a pale-blue rounded box, the ID field twice as wide as the PIN
+     field in one row, a green log-in button next to an orange
+     create-account button, and the note in small print below.
+     Only the look is borrowed — ESR keeps its own ID + 4/6-digit
+     PIN login, remembered ID and persistent session. */
+  .loginbox{background:#f4fbff;border:2px solid var(--line);
+    border-radius:20px;padding:16px;margin-top:12px}
+  .loginbox .loginrow{align-items:flex-start}
+  .loginbox .fld{min-width:0}
+  .loginbox .fld-id{flex:2}
+  .loginbox .fld-pin{flex:1}
+  .loginbox .btnrow{margin-top:12px}
+  .loginbox .opt{background:#fff}
+  .loginbox .opt.sel{background:#fff3e0}
+  .loggedchip{display:inline-flex;align-items:center;gap:8px;background:#e8f6ff;
+    border:2px solid #fff;border-radius:999px;padding:10px 20px;
+    font-size:17px;font-weight:800;color:var(--ink);
+    box-shadow:0 3px 8px rgba(7,87,232,.16)}
+  .loggedchip b{color:var(--blue)}
+  /* Small Home button at the top left of every non-home, non-game
+     screen (login, teacher panel, game choice, Study Alone, Quick
+     Race, Join), always in the same place; the Back buttons at the
+     bottom of those screens stay. Hidden on the home screen and
+     during a race/question, where Leave (with confirmation) is
+     the way out. */
+  .homebtn{display:inline-block;border:2px solid var(--line);background:#fff;
+    color:var(--ink);font-family:inherit;border-radius:999px;
+    padding:8px 18px;font-size:15px;font-weight:800;cursor:pointer;
+    margin:0 0 10px;box-shadow:0 3px 8px rgba(7,87,232,.14)}
+  .homebtn:hover{border-color:var(--blue)}
+  .homebtn:active{transform:translateY(1px)}
   
   .setrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:2px solid var(--line);
     border-radius:14px;padding:10px 14px;margin:8px 0;background:#fbfdff}

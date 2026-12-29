@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <title>English Spelling Race 🏁</title>
-<link rel="stylesheet" href="style.css?v=a3a85580">
+<link rel="stylesheet" href="style.css?v=3c83b30f">
 </head>
 <body>
 
@@ -53,6 +53,9 @@
   </section>
 
   
+  <button class="homebtn hidden" id="homeBtn" type="button"
+          aria-label="← Home">← Home</button>
+
   <section id="viewJoin" class="card hidden">
     <h2>🧑‍🎓 Join Race</h2>
     <div id="joinForm">
@@ -169,16 +172,16 @@
     <div id="authCheckingBox" class="hidden">
       <p class="lead">⏳ Checking saved login…</p>
     </div>
-    <div id="loginBox">
+    <div id="loginBox" class="loginbox">
       <div class="loginrow">
-        <div class="fld">
+        <div class="fld fld-id">
           <label class="f" for="teacherIdInput" style="margin-top:8px">Teacher ID <span class="en">/ 4–20 characters: A-Z, a-z, 0-9, _ -</span></label>
           <input class="txt english-only" id="teacherIdInput" type="text" lang="en" inputmode="latin"
                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                  maxlength="20" placeholder="e.g. dariusz">
           <div class="field-error" id="teacherIdError"></div>
         </div>
-        <div class="fld">
+        <div class="fld fld-pin">
           <label class="f" for="teacherPinInput" style="margin-top:8px">PIN <span class="en">(digits only)</span></label>
           <input class="txt pin-mask" id="teacherPinInput" type="text" inputmode="numeric" pattern="[0-9]*"
                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
@@ -186,9 +189,9 @@
           <div class="field-error" id="teacherPinError"></div>
         </div>
       </div>
-      <div class="btnrow" style="margin-top:14px">
+      <div class="btnrow">
         <button class="bigbtn green" id="teacherLoginBtn">🔑 Log in</button>
-        <button class="ghostbtn" id="teacherCreateBtn" type="button">➕ Create account</button>
+        <button class="bigbtn" id="teacherCreateBtn" type="button">➕ Create account</button>
       </div>
       <div id="testLoginRow">
         <label class="f">🧪 Ready test accounts — quick login, 1 click = logged in</label>
@@ -210,10 +213,10 @@
       <p class="hinttxt">No e-mail address. When logging in, enter the same ID and PIN you chose when creating the account.</p>
     </div>
     <div id="loggedBox" class="hidden">
-      <div class="statline"><span class="chip">👩‍🏫 Logged in as: <b id="loggedAs"></b></span></div>
+      <div class="statline"><span class="loggedchip">👩‍🏫 Logged in as: <b id="loggedAs"></b></span></div>
       <div class="smallactions" style="margin-bottom:4px">
-        <button class="smallbtn" id="panelRaceBtn">🏁 Start a race</button>
-        <button class="smallbtn" id="teacherLogoutBtn">Log out</button>
+        <button class="ghostbtn" id="panelRaceBtn">🏁 Start a race</button>
+        <button class="ghostbtn" id="teacherLogoutBtn">Log out</button>
       </div>
     </div>
     <div id="teacherMsg"></div>
@@ -533,7 +536,7 @@
   </div>
 </div>
 <script src="assets/firebaseConfig.js"></script>
-<script src="data.js?v=b02535a7"></script>
-<script src="app.js?v=d2cdad22"></script>
+<script src="data.js?v=f9f5cef6"></script>
+<script src="app.js?v=d89daa9d"></script>
 </body>
 </html>

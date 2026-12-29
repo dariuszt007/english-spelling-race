@@ -1608,6 +1608,11 @@ function isImgUrl(u){return typeof u==="string"&&/^(https?:|data:|blob:)/.test(u
 function show(view){
   for(const v of ["viewHome","viewJoin","viewSolo","viewSetup","viewTeacher","viewRace"])
     $(v).classList.toggle("hidden", v!==view);
+  /* Top-left Home button on every screen except the home screen
+     itself and the race/question screen (Leave lives there). */
+  const homeBtn=$("homeBtn");
+  if(homeBtn) homeBtn.classList.toggle("hidden",
+    view==="viewHome"||view==="viewRace");
   /* Compact game screen: less top padding, no TEST mode bar. */
   document.body.classList.toggle("inrace", view==="viewRace");
   window.scrollTo({top:0});
@@ -10056,6 +10061,7 @@ $("welcomeImportBtn").onclick=()=>{
 $("quickRaceBtn").onclick=()=>{resetChoice(settings);setupCatalogFilter="all";setupSearchText="";buildSetup();show("viewSetup");};
 $("panelRaceBtn").onclick=()=>{resetChoice(settings);setupCatalogFilter="all";setupSearchText="";buildSetup();show("viewSetup");};
 $("teacherBackBtn").onclick=()=>{show("viewHome");renderHomeXp();};
+$("homeBtn").onclick=()=>{show("viewHome");renderHomeXp();};
 $("setupBackBtn").onclick=()=>{show("viewTeacher");renderTeacherPanel();};
 $("joinBackBtn").onclick=()=>{
   if(joinPinLocked){clearJoinPinLocked();$("joinCode").value="";syncCodeBoxes();
